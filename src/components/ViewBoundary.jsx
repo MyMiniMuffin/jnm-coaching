@@ -1,4 +1,6 @@
 import React from 'react';
+import { WarningCircle } from '@phosphor-icons/react';
+import { Button } from './ui';
 
 export class ViewErrorBoundary extends React.Component {
     constructor(props) {
@@ -27,21 +29,13 @@ export class ViewErrorBoundary extends React.Component {
         return (
             <div className="flex flex-col items-center justify-center h-[50vh] text-center px-6">
                 <div className="w-16 h-16 bg-error/10 rounded-xl flex items-center justify-center text-error mb-4">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                        <circle cx="12" cy="12" r="10" />
-                        <line x1="12" y1="8" x2="12" y2="12" />
-                        <line x1="12" y1="16" x2="12.01" y2="16" />
-                    </svg>
+                    <WarningCircle size={32} aria-hidden="true" />
                 </div>
                 <h2 className="text-xl font-display mb-2">Noe gikk galt</h2>
                 <p className="text-ink-muted text-sm mb-4">Denne visningen ble ikke lastet.</p>
-                <button
-                    type="button"
-                    className="px-4 py-2 bg-ink text-white rounded-xl text-sm font-medium"
-                    onClick={() => this.setState({ hasError: false })}
-                >
+                <Button size="sm" onClick={() => this.setState({ hasError: false })}>
                     Prøv igjen
-                </button>
+                </Button>
             </div>
         );
     }
@@ -67,7 +61,7 @@ export const ViewSkeleton = ({ tab }) => {
                         <div className="w-10 h-10 bg-surface-200 rounded-xl" />
                         <div className="h-6 w-24 bg-surface-200 rounded-lg" />
                     </div>
-                    <div className="h-8 w-20 bg-surface-200 rounded-xl" />
+                    <div className="h-8 w-20 bg-surface-200 rounded-full" />
                 </div>
                 <div className="p-5 space-y-3">
                     <div className="h-4 bg-surface-200 rounded w-full" />

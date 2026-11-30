@@ -202,7 +202,7 @@ const ImageModal = React.memo(({ images, initialIndex, onClose, canDownload = fa
                     onClick={handleDownload}
                     disabled={downloading}
                     aria-label="Last ned bilde"
-                    className="text-white/75 hover:text-white min-h-[44px] min-w-[44px] p-2 rounded-full bg-white/10 hover:bg-white/18 backdrop-blur-md ring-1 ring-white/10 transition-colors active:bg-white/25 disabled:opacity-60"
+                    className="text-white/75 hover:text-white min-h-[44px] min-w-[44px] p-2 rounded-full bg-white/10 hover:bg-white/20 backdrop-blur-md ring-1 ring-white/10 transition-colors active:bg-white/25 disabled:opacity-60"
                 >
                     {downloading ? <CircleNotch size={22} className="animate-spin" /> : <DownloadSimple size={22} />}
                 </button>}
@@ -210,7 +210,7 @@ const ImageModal = React.memo(({ images, initialIndex, onClose, canDownload = fa
                     type="button"
                     onClick={onClose}
                     aria-label="Lukk bildevisning"
-                    className="text-white/75 hover:text-white min-h-[44px] min-w-[44px] p-2 rounded-full bg-white/10 hover:bg-white/18 backdrop-blur-md ring-1 ring-white/10 transition-colors active:bg-white/25"
+                    className="text-white/75 hover:text-white min-h-[44px] min-w-[44px] p-2 rounded-full bg-white/10 hover:bg-white/20 backdrop-blur-md ring-1 ring-white/10 transition-colors active:bg-white/25"
                 >
                     <X size={24} />
                 </button>

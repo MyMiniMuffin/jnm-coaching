@@ -1,5 +1,5 @@
 import React, { useState, useCallback, useMemo } from 'react';
-import { Scales, Footprints, PencilSimple, CaretRight, TrendUp, TrendDown, Minus, X, Plus, Check, CircleNotch, Pause, Play, Pulse, ArrowRight, ArrowLeft, Trash } from '@phosphor-icons/react';
+import { Scales, Footprints, PencilSimple, CaretRight, TrendUp, TrendDown, Minus, X, Plus, Check, CircleNotch, Pause, Play, Pulse, ArrowLeft, Trash } from '@phosphor-icons/react';
 import { Card, Badge, Button, IconButton, TextField } from '../components/ui';
 import { useToast } from '../components/Toast';
 import { useConfirm } from '../components/ConfirmDialog';
@@ -103,10 +103,10 @@ const PeriodManagementModal = React.memo(({ userData, onClose, isLoading, onCrea
     }, [editingPeriod, onUpdatePeriod]);
 
     return (
-        <div className="modal-backdrop fixed inset-0 bg-ink/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-fade-in">
+        <div className="modal-backdrop fixed inset-0 bg-ink/60 backdrop-blur-sm z-50 flex items-center justify-center animate-fade-in">
             <Card ref={modalRef} className="modal-scroll-panel w-full max-w-md p-4 sm:p-6 animate-scale-in" role="dialog" aria-modal="true" aria-labelledby="period-modal-title" onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); onClose(); } }}>
                 <div className="flex items-center gap-2 mb-6">
-                    <IconButton onClick={onClose} aria-label="Tilbake til planinnstillinger" disabled={isLoading}>
+                    <IconButton onClick={onClose} aria-label="Tilbake til planinnstillinger" disabled={isLoading} className="-ml-2">
                         <ArrowLeft size={20} />
                     </IconButton>
                     <h2 id="period-modal-title" className="text-xl font-display">Coaching-runder</h2>
@@ -117,7 +117,7 @@ const PeriodManagementModal = React.memo(({ userData, onClose, isLoading, onCrea
                         {/* Aktiv periode */}
                         {activePeriod && (
                             <div className="mb-6">
-                                <p className="text-xs text-ink-muted uppercase tracking-wide mb-3">Aktiv runde</p>
+                                <p className="section-label mb-3">Aktiv runde</p>
                                 <div className="p-4 bg-success/5 border border-success/20 rounded-xl">
                                     <div className="flex flex-wrap justify-between items-start gap-2 mb-3">
                                         <div>
@@ -195,12 +195,12 @@ const PeriodManagementModal = React.memo(({ userData, onClose, isLoading, onCrea
                                     <div className="grid grid-cols-2 gap-3 text-sm">
                                         <div>
                                             <p className="text-ink-muted">Startvekt</p>
-                                            <p className="font-semibold">{activePeriod.startingWeight ? formatWeight(activePeriod.startingWeight) + ' kg' : 'Ikke satt'}</p>
+                                            <p className="font-semibold tabular-nums">{activePeriod.startingWeight ? formatWeight(activePeriod.startingWeight) + ' kg' : 'Ikke satt'}</p>
                                         </div>
                                         {activePeriod.goalWeight && (
                                             <div>
                                                 <p className="text-ink-muted">Målvekt</p>
-                                                <p className="font-semibold">{formatWeight(activePeriod.goalWeight)} kg</p>
+                                                <p className="font-semibold tabular-nums">{formatWeight(activePeriod.goalWeight)} kg</p>
                                             </div>
                                         )}
                                     </div>
@@ -220,7 +220,7 @@ const PeriodManagementModal = React.memo(({ userData, onClose, isLoading, onCrea
                         {/* Tidligere perioder */}
                         {periods.filter(p => !p.isActive).length > 0 && (
                             <div>
-                                <p className="text-xs text-ink-muted uppercase tracking-wide mb-3">Tidligere runder</p>
+                                <p className="section-label mb-3">Tidligere runder</p>
                                 <div className="space-y-2">
                                     {periods.filter(p => !p.isActive).map(period => (
                                         <div key={period.id} className="p-4 bg-surface-50 rounded-xl">
@@ -277,7 +277,7 @@ const PeriodManagementModal = React.memo(({ userData, onClose, isLoading, onCrea
                                                         <>
                                                             <p className="break-words font-medium">{period.name}</p>
                                                             <p className="text-xs text-ink-muted">
-                                                                {formatDateNO(period.startDate)} - {period.endDate ? formatDateNO(period.endDate) : 'Pågår'}
+                                                                {formatDateNO(period.startDate)} – {period.endDate ? formatDateNO(period.endDate) : 'Pågår'}
                                                             </p>
                                                         </>
                                                     )}
@@ -538,7 +538,7 @@ const PlanSettingsModal = React.memo(({ userData, onClose, onUpdateData, onOpenP
                                     {userData.periods?.find(period => period.isActive)?.name || `${userData.periods?.length || 0} runder`}
                                 </span>
                             </span>
-                            <ArrowRight size={18} className="shrink-0 text-ink-muted" />
+                            <CaretRight size={18} className="shrink-0 text-ink-faint" />
                         </button>
                         {userData.startDate && (
                             <button
@@ -552,7 +552,7 @@ const PlanSettingsModal = React.memo(({ userData, onClose, onUpdateData, onOpenP
                                     <span className="block font-medium">{userData.isPaused ? 'Gjenoppta plan' : 'Pause plan'}</span>
                                     <span className="block text-xs text-ink-muted">{userData.isPaused ? 'Fortsett der dere slapp' : 'Sett fremdriften på vent'}</span>
                                 </span>
-                                <ArrowRight size={18} className="shrink-0 text-ink-muted" />
+                                <CaretRight size={18} className="shrink-0 text-ink-faint" />
                             </button>
                         )}
                         </div>
@@ -775,7 +775,7 @@ const DashboardView = React.memo(({ userData, isCoach, onUpdateData, onOpenWeigh
                                 type="button"
                                 onClick={handleOpenPlanSettings}
                                 aria-label="Åpne planinnstillinger"
-                                className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg bg-white/5 hover:bg-white/12 text-white/70 transition-colors"
+                                className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full bg-white/10 hover:bg-white/15 text-white/80 transition-colors"
                             >
                                 <PencilSimple size={18} />
                             </button>

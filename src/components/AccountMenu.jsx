@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Gear, X, CircleNotch, BellRinging, SignOut } from '@phosphor-icons/react';
 import { useEscapeKey, useFocusTrap } from '../hooks';
-import { Button, TextField } from './ui';
+import { Button, Card, IconButton, TextField, ToggleGroup } from './ui';
 import { api } from '../lib/api';
 import { PrivacyContent, SupportContent } from '../legal/LegalContent';
 
@@ -15,8 +15,13 @@ const pushStatusLabel = (permission) => (
                 : 'Varsler ikke aktivert'
 );
 
+const ACCOUNT_TABS = [
+    { value: 'support', label: 'Hjelp og konto' },
+    { value: 'privacy', label: 'Personvern' },
+];
+
 // onLogout: «Logg ut» lives here (one tap from the gear) so the header row never crowds at 320px / closed Duo.
-export default function AccountMenu({ user, onLogout, notificationPermission = 'unsupported', onEnableNotifications }) {
+export default function AccountMenu({ user, onLogout, notificationPermission = 'unsupported', onEnableNotifications, iconOnly = false }) {
     const [open, setOpen] = useState(false);
     const [tab, setTab] = useState('support');
     const [deleting, setDeleting] = useState(false);
@@ -59,23 +64,38 @@ export default function AccountMenu({ user, onLogout, notificationPermission = '
         }
     };
 
+    const showIconTrigger = Boolean(user || iconOnly);
+
     return <>
-        <button type="button" onClick={() => { setTab('support'); setOpen(true); }}
-            aria-label={user ? 'Konto, hjelp og personvern' : undefined}
-            className={user ? 'min-h-11 min-w-11 shrink-0 flex items-center justify-center rounded-lg text-ink-muted transition-colors active:bg-surface-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent [@media(hover:hover)_and_(pointer:fine)]:hover:bg-surface-100' :'min-h-11 px-3 text-sm text-accent underline underline-offset-4'}>
-            {user ? <Gear size={20} /> : 'Hjelp og personvern'}
-        </button>
+        {showIconTrigger ? (
+            <IconButton
+                onClick={() => { setTab('support'); setOpen(true); }}
+                aria-label="Konto, hjelp og personvern"
+                className="shrink-0"
+            >
+                <Gear size={20} />
+            </IconButton>
+        ) : (
+            <button
+                type="button"
+                onClick={() => { setTab('support'); setOpen(true); }}
+                className="min-h-11 px-3 text-sm text-ink-muted underline underline-offset-4 transition-colors [@media(hover:hover)_and_(pointer:fine)]:hover:text-ink"
+            >
+                Hjelp og personvern
+            </button>
+        )}
         {open && createPortal(
-            <div className="modal-backdrop fixed inset-0 z-[150] flex items-center justify-center bg-ink/60 p-4" onClick={close}>
-                <section ref={focusRef} role="dialog" aria-modal="true" aria-labelledby="account-menu-title"
-                    className="modal-scroll-panel w-full max-w-xl rounded-2xl border border-surface-200 bg-white p-5 sm:p-8" onClick={e => e.stopPropagation()}>
+            <div className="modal-backdrop fixed inset-0 z-[150] flex items-center justify-center bg-ink/60 backdrop-blur-sm animate-fade-in" onClick={close}>
+                <Card ref={focusRef} role="dialog" aria-modal="true" aria-labelledby="account-menu-title"
+                    className="modal-scroll-panel w-full max-w-xl p-5 sm:p-6 animate-scale-in" onClick={e => e.stopPropagation()}>
                     <div className="mb-4 flex items-center justify-between gap-3">
-                        <h2 id="account-menu-title" className="font-display text-2xl text-ink">{tab === 'privacy' ? 'Personvern' : user ? 'Konto og hjelp' : 'Hjelp og kontakt'}</h2>
-                        <button type="button" disabled={busy} onClick={close} aria-label="Lukk" className="min-h-11 min-w-11 flex items-center justify-center rounded-lg active:bg-surface-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent [@media(hover:hover)_and_(pointer:fine)]:hover:bg-surface-100"><X size={20} /></button>
+                        <h2 id="account-menu-title" className="font-display text-xl text-ink">{tab === 'privacy' ? 'Personvern' : user ? 'Konto og hjelp' : 'Hjelp og kontakt'}</h2>
+                        <IconButton disabled={busy} onClick={close} aria-label="Lukk">
+                            <X size={20} />
+                        </IconButton>
                     </div>
-                    <nav aria-label="Konto og informasjon" className="mb-6 flex gap-2 text-sm">
-                        <Button variant={tab === 'support' ? 'primary' : 'secondary'} onClick={() => setTab('support')}>Hjelp og konto</Button>
-                        <Button variant={tab === 'privacy' ? 'primary' : 'secondary'} onClick={() => setTab('privacy')}>Personvern</Button>
+                    <nav aria-label="Konto og informasjon" className="mb-6">
+                        <ToggleGroup options={ACCOUNT_TABS} value={tab} onChange={setTab} />
                     </nav>
                     {tab === 'privacy' ? <PrivacyContent /> : <>
                         {user && onLogout && (
@@ -115,7 +135,7 @@ export default function AccountMenu({ user, onLogout, notificationPermission = '
                         </section>}
                     </>}
                     {error && <p role="alert" className="mt-4 text-sm text-error">{error}</p>}
-                </section>
+                </Card>
             </div>, document.body
         )}
     </>;

@@ -567,7 +567,7 @@ const PlanSection = React.memo(({ type, content, onSave, isReadOnly, isArchived 
 
                                     <div>
                                         {type === 'workout' && section.items.length > 0 && (
-                                            <div className="hidden sm:grid grid-cols-[minmax(0,1fr)_3.75rem_5rem_2.5rem] gap-2 bg-surface-50 px-3 py-2 sm:grid-cols-[minmax(0,1fr)_4.5rem_6.5rem_2.5rem]">
+                                            <div className="hidden sm:grid grid-cols-[minmax(0,1fr)_3.75rem_5rem_2.5rem] gap-2 rounded-lg bg-surface-50 px-3 py-2 sm:grid-cols-[minmax(0,1fr)_4.5rem_6.5rem_2.5rem]">
                                                 <span className="section-label">Øvelse</span>
                                                 <span className="section-label text-center">Sett</span>
                                                 <span className="section-label text-center">Reps</span>
@@ -575,7 +575,7 @@ const PlanSection = React.memo(({ type, content, onSave, isReadOnly, isArchived 
                                             </div>
                                         )}
                                         {type === 'diet' && section.items.length > 0 && (
-                                            <div className="grid grid-cols-[1.5rem_minmax(0,1fr)_2.75rem] sm:grid-cols-[1.5rem_minmax(0,1fr)_2.5rem] gap-2 bg-surface-50 px-3 py-2">
+                                            <div className="grid grid-cols-[1.5rem_minmax(0,1fr)_2.75rem] sm:grid-cols-[1.5rem_minmax(0,1fr)_2.5rem] gap-2 rounded-lg bg-surface-50 px-3 py-2">
                                                 <span className="section-label text-center">Nr.</span>
                                                 <span className="section-label">Matvare / mengde</span>
                                                 <span className="sr-only">Handlinger</span>
@@ -730,7 +730,7 @@ const PlanSection = React.memo(({ type, content, onSave, isReadOnly, isArchived 
                                     {section.items.length > 0 && (
                                         type === 'workout' && section.items.some(item => item.sets || item.reps) ? (
                                             <div className={`${section.title ? 'mt-2' : ''} min-w-0`}>
-                                                <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_3.75rem_5rem] gap-2 bg-surface-50 px-3 py-2 sm:grid-cols-[minmax(0,1fr)_4.5rem_6.5rem]">
+                                                <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_3.75rem_5rem] gap-2 rounded-lg bg-surface-50 px-3 py-2 sm:grid-cols-[minmax(0,1fr)_4.5rem_6.5rem]">
                                                     <span className="section-label min-w-0">Øvelse</span>
                                                     <span className="section-label text-center">Sett</span>
                                                     <span className="section-label text-center">Reps</span>
@@ -774,7 +774,7 @@ const PlanSection = React.memo(({ type, content, onSave, isReadOnly, isArchived 
 
             {isEditing && !isReadOnly && (
                 <div
-                    className="plan-save-bar fixed inset-x-0 z-40 border-t border-surface-200/80 bg-surface-50/94 backdrop-blur-xl"
+                    className="plan-save-bar fixed inset-x-0 z-40 border-t border-surface-200/80 bg-surface-50/95 backdrop-blur-xl"
                     style={{ bottom: 'calc(4.35rem + env(safe-area-inset-bottom, 0px))' }}
                 >
                     <div className="header-inner mx-auto flex items-center gap-2 py-2.5">

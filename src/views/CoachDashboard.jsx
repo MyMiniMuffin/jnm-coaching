@@ -18,7 +18,7 @@ const RecentActivityDot = ({ lastActiveAt }) => {
     if (!Number.isFinite(lastActive) || now - lastActive >= 5 * 60000) return null;
     return (
         <span
-            className="inline-block h-2 w-2 shrink-0 rounded-full bg-green-500"
+            className="inline-block h-2 w-2 shrink-0 rounded-full bg-success"
             role="img"
             aria-label="Aktiv siste 5 minutter"
             title="Aktiv siste 5 minutter"
@@ -365,7 +365,7 @@ const CoachDashboard = React.memo(({ allUsers = [], isLoading, newAthleteRequest
                                 value={sortBy}
                                 onChange={handleSortChange}
                                 aria-label="Sorter utøvere"
-                                className="absolute inset-0 z-10 h-full min-h-11 w-full min-w-11 cursor-pointer appearance-none rounded-full text-base opacity-[0.01] focus:outline-none"
+                                className="absolute inset-0 z-10 h-full min-h-11 w-full min-w-11 cursor-pointer appearance-none rounded-full bg-transparent text-base text-transparent opacity-[0.01] focus:outline-none"
                             >
                                 <option value="unread">Uleste først</option>
                                 <option value="lastCheckin">Siste ukesrapport</option>

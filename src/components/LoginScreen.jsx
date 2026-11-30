@@ -61,14 +61,14 @@ const LoginScreen = React.memo(({ onLogin }) => {
     return (
         <div className="login-page flex flex-col items-center justify-center px-5 py-10 animate-fade-in">
             <div className="text-center mb-8">
-                <div className="w-16 h-16 mx-auto mb-6 rounded-2xl bg-white p-2 shadow-sm ring-1 ring-surface-200">
+                <div className="w-16 h-16 mx-auto mb-6 rounded-xl bg-white p-2 shadow-sm ring-1 ring-surface-200">
                     <img src={APP_ICON} alt="Logo" className="w-full h-full" />
                 </div>
                 <h1 className="text-4xl font-display text-ink mb-3">JNM Coaching</h1>
                 <p className="text-ink-muted">{mustChangePassword ? 'Velg ditt eget passord' : 'Logg inn for å fortsette'}</p>
             </div>
 
-            <div className="login-card w-full max-w-sm rounded-2xl border border-surface-200 bg-white p-6 sm:p-8">
+            <div className="login-card w-full max-w-sm rounded-xl border border-surface-200 bg-white p-6 sm:p-8">
                 <form onSubmit={handleLogin} className="space-y-5">
                     {!mustChangePassword && <>
                     <TextField
@@ -100,7 +100,7 @@ const LoginScreen = React.memo(({ onLogin }) => {
                             <button
                                 type="button"
                                 onClick={() => setShowPassword(prev => !prev)}
-                                className="absolute right-1.5 top-1/2 -translate-y-1/2 inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-ink-faint hover:bg-surface-100 hover:text-ink transition-colors"
+                                className="absolute right-1.5 top-1/2 -translate-y-1/2 inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full text-ink-faint hover:bg-surface-100 hover:text-ink transition-colors"
                                 aria-label={showPassword ? 'Skjul passord' : 'Vis passord'}
                             >
                                 {showPassword ? <EyeSlash size={18} /> : <Eye size={18} />}
@@ -133,14 +133,18 @@ const LoginScreen = React.memo(({ onLogin }) => {
                             <>{mustChangePassword ? 'Lagre passord og fortsett' : 'Logg inn'} <ArrowRight size={18} /></>
                         )}
                     </Button>
-                    {mustChangePassword && <button type="button" disabled={isLoading} className="w-full text-sm text-ink-muted" onClick={() => { setMustChangePassword(false); setPassword(''); setNewPassword(''); setConfirmPassword(''); setError(''); }}>Tilbake til innlogging</button>}
+                    {mustChangePassword && (
+                        <Button type="button" variant="ghost" size="sm" disabled={isLoading} className="w-full" onClick={() => { setMustChangePassword(false); setPassword(''); setNewPassword(''); setConfirmPassword(''); setError(''); }}>
+                            Tilbake til innlogging
+                        </Button>
+                    )}
                 </form>
             </div>
 
             <div className="mt-5"><AccountMenu /></div>
             {/* Web only: the front page sells coaching, which the App Store app should not link to. */}
             {!isNativeApp() && (
-                <a href="/" className="mt-3 inline-flex min-h-11 items-center text-sm text-ink-muted underline underline-offset-2 hover:text-ink">
+                <a href="/" className="mt-1 inline-flex min-h-11 items-center text-sm text-ink-muted underline underline-offset-4 transition-colors hover:text-ink">
                     Ikke kunde ennå? Les om JNM Coaching
                 </a>
             )}

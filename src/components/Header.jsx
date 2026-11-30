@@ -21,7 +21,7 @@ const Header = React.memo(({ user, viewingClient, onLogout, onClearClient, isOff
                         <p className="flex items-center gap-2 text-sm font-semibold text-ink"><Eye size={16} /> Utøvervisning</p>
                         <p className="mt-1 text-xs text-ink-muted">Forhåndsvisning · Endringer og innsending er deaktivert.</p>
                     </div>
-                    <button type="button" onClick={onToggleClientPreview} className="min-h-11 rounded-lg px-3 py-2 text-sm font-semibold text-accent active:bg-white/60 focus-visible:outline-none [@media(hover:hover)_and_(pointer:fine)]:hover:bg-white/60 focus-visible:ring-2 focus-visible:ring-accent">
+                    <button type="button" onClick={onToggleClientPreview} className="min-h-11 rounded-full bg-white/80 px-3.5 py-2 text-sm font-semibold text-accent shadow-sm ring-1 ring-accent/15 active:bg-white focus-visible:outline-none [@media(hover:hover)_and_(pointer:fine)]:hover:bg-white focus-visible:ring-2 focus-visible:ring-accent">
                         Tilbake til coach
                     </button>
                 </div>
@@ -50,7 +50,7 @@ const Header = React.memo(({ user, viewingClient, onLogout, onClearClient, isOff
                         <span className="hidden text-sm font-medium duo:inline">Vis som utøver</span>
                     </IconButton>
                 )}
-                <AccountMenu user={isClientPreview ? null : user} onLogout={isClientPreview ? undefined : onLogout} notificationPermission={notificationPermission} onEnableNotifications={onEnableNotifications} />
+                <AccountMenu user={isClientPreview ? null : user} onLogout={isClientPreview ? undefined : onLogout} notificationPermission={notificationPermission} onEnableNotifications={onEnableNotifications} iconOnly />
             </div>
         ) : (
             <div className="header-inner flex flex-nowrap items-center justify-between gap-2 py-3 duo:py-3.5 duo-lg:py-4">
@@ -72,7 +72,7 @@ const Header = React.memo(({ user, viewingClient, onLogout, onClearClient, isOff
                             </button>
                         </>
                     )}
-                    <AccountMenu user={isClientPreview ? null : user} onLogout={isClientPreview ? undefined : onLogout} notificationPermission={notificationPermission} onEnableNotifications={onEnableNotifications} />
+                    <AccountMenu user={isClientPreview ? null : user} onLogout={isClientPreview ? undefined : onLogout} notificationPermission={notificationPermission} onEnableNotifications={onEnableNotifications} iconOnly />
                 </div>
             </div>
         )}

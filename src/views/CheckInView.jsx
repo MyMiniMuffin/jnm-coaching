@@ -126,7 +126,7 @@ const CheckinFields = ({
                     value={values.weight}
                     onChange={(event) => onField('weight', event.target.value)}
                     className={`w-full pl-12 pr-4 py-3.5 bg-surface-50 border rounded-xl outline-none focus:ring-2 focus:ring-accent focus:border-accent text-base font-medium placeholder-ink-faint ${weightError ? 'border-error/40' : 'border-surface-200'}`}
-                    placeholder="f.eks. 83.5"
+                    placeholder="f.eks. 83,5"
                 />
             </div>
             {weightError ? (
@@ -642,14 +642,20 @@ const CheckInView = React.memo(({
                 {displayImages.length > 0 && (
                     <div className="flex gap-2 overflow-x-auto hide-scrollbar">
                         {displayImages.map((img, idx) => (
-                            <img
+                            <button
                                 key={`${entry.id}-${idx}`}
-                                src={getThumbnail(img)}
-                                loading="lazy"
-                                className="w-16 h-16 object-cover rounded-lg cursor-pointer flex-none"
-                                alt={`Rapportbilde ${idx + 1}`}
+                                type="button"
                                 onClick={() => openLightbox(displayImages, idx)}
-                            />
+                                aria-label={`Vis rapportbilde ${idx + 1} i full størrelse`}
+                                className="h-16 w-16 flex-none overflow-hidden rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2"
+                            >
+                                <img
+                                    src={getThumbnail(img)}
+                                    loading="lazy"
+                                    className="h-full w-full object-cover"
+                                    alt={`Rapportbilde ${idx + 1}`}
+                                />
+                            </button>
                         ))}
                     </div>
                 )}
@@ -783,19 +789,18 @@ const CheckInView = React.memo(({
                 <form id="weekly-checkin-form" onSubmit={handleSubmit}>
                     <fieldset disabled={isPreview} className="min-w-0 space-y-5">
                     {restoredDraft && (
-                        <Card className="border-success/20 bg-success/10 p-4">
-                            <div className="flex items-start justify-between gap-3">
+                        <Card className="border-success/20 bg-success/10 px-4 py-2.5">
+                            <div className="flex items-center justify-between gap-3">
                                 <div>
                                     <p className="font-medium text-success">Utkast gjenopprettet</p>
                                 </div>
-                                <button
-                                    type="button"
+                                <IconButton
                                     onClick={dismissDraftNotice}
-                                    className="text-success transition-colors hover:text-ink"
+                                    className="-mr-2 text-success hover:text-ink"
                                     aria-label="Skjul melding om gjenopprettet utkast"
                                 >
                                     <X size={16} />
-                                </button>
+                                </IconButton>
                             </div>
                         </Card>
                     )}
@@ -848,7 +853,7 @@ const CheckInView = React.memo(({
             {showForm && (
                 <div
                     ref={sendBarRef}
-                    className={`plan-save-bar wave-leaving-bar fixed inset-x-0 z-40 border-t border-surface-200/80 bg-surface-50/94 backdrop-blur-xl${phase === 'revealing' ? ' is-leaving' : ''}`}
+                    className={`plan-save-bar wave-leaving-bar fixed inset-x-0 z-40 border-t border-surface-200/80 bg-surface-50/95 backdrop-blur-xl${phase === 'revealing' ? ' is-leaving' : ''}`}
                     style={{ bottom: 'calc(4.35rem + env(safe-area-inset-bottom, 0px))' }}
                 >
                     <div className="header-inner mx-auto flex items-center gap-2 py-2.5">
