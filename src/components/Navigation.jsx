@@ -19,11 +19,11 @@ const NavButton = React.memo(({ item, isActive, onClick, variant }) => {
                 aria-current={isActive ? 'page' : undefined}
                 className={`flex min-h-11 w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition-[background-color,color,box-shadow] duration-base ease-out-expo focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                     isActive
-                        ? 'bg-white text-accent-hover font-semibold shadow-sm ring-1 ring-surface-200'
+                        ? 'bg-white text-ink font-semibold shadow-sm ring-1 ring-surface-200'
                         : 'text-ink-muted font-medium hover:bg-white/70 hover:text-ink'
                 }`}
             >
-                <Icon size={20} weight={isActive ? 'fill' : 'regular'} />
+                <Icon size={20} weight={isActive ? 'fill' : 'regular'} className={`transition-colors duration-base ease-out-expo${isActive ? ' text-accent-hover' : ''}`} />
                 {item.label}
             </button>
         );

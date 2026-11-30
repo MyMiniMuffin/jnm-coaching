@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { chromium } from 'playwright';
 import { ensurePreview } from './helpers/preview.mjs';
 import {
@@ -13,6 +14,16 @@ import {
 } from '../src/lib/duoBreakpoint.js';
 
 const EXTERNAL_BASE = process.env.AUDIT_BASE || '';
+
+const tailwindSource = readFileSync(new URL('../tailwind.config.mjs', import.meta.url), 'utf8');
+const tailwindColorRgb = (group, key) => {
+    const block = tailwindSource.match(new RegExp(`${group}:\\s*\\{([\\s\\S]*?)\\}`));
+    const hex = block?.[1]?.match(new RegExp(`${key}:\\s*'#([0-9a-fA-F]{6})'`))?.[1];
+    assert.ok(hex, `tailwind color ${group}.${key}`);
+    return `rgb(${parseInt(hex.slice(0, 2), 16)}, ${parseInt(hex.slice(2, 4), 16)}, ${parseInt(hex.slice(4, 6), 16)})`;
+};
+const INK_RGB = tailwindColorRgb('ink', 'DEFAULT');
+const ACCENT_HOVER_RGB = tailwindColorRgb('accent', 'hover');
 
 const ATHLETE = {
     id: 'athlete-1',
@@ -308,6 +319,19 @@ test('Playwright: Duo layout across viewports', { timeout: 300_000 }, async (t) 
                             assert.ok(box, 'sidebar button box');
                             assert.ok(box.height >= 43.5, `sidebar height ${box.height}`);
                         }
+                        const sidebarColors = await page.evaluate(() => {
+                            const active = document.querySelector('[data-testid="app-sidebar"] nav button[aria-current="page"]');
+                            const inactive = document.querySelector('[data-testid="app-sidebar"] nav button:not([aria-current="page"])');
+                            return {
+                                activeText: active ? getComputedStyle(active).color : null,
+                                activeIcon: active?.querySelector('svg') ? getComputedStyle(active.querySelector('svg')).color : null,
+                                inactiveText: inactive ? getComputedStyle(inactive).color : null,
+                                inactiveIcon: inactive?.querySelector('svg') ? getComputedStyle(inactive.querySelector('svg')).color : null,
+                            };
+                        });
+                        assert.equal(sidebarColors.activeText, INK_RGB, 'active sidebar text stays ink');
+                        assert.equal(sidebarColors.activeIcon, ACCENT_HOVER_RGB, 'active sidebar icon uses accent');
+                        assert.equal(sidebarColors.inactiveIcon, sidebarColors.inactiveText, 'inactive sidebar icon matches label');
                     } else {
                         const bottomButtons = page.locator('[data-testid="mobile-bottom-nav"] button');
                         const count = await bottomButtons.count();
