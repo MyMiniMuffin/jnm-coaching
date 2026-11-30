@@ -239,7 +239,7 @@ export const EmptyState = React.memo(({ icon: Icon, title, description, action }
 ));
 
 export const ToggleGroup = React.memo(({ options, value, onChange, className = '' }) => (
-    <div className={`flex gap-1.5 items-center rounded-xl bg-surface-100 p-1 ${className}`} role="group">
+    <div className={`flex gap-1.5 items-center rounded-xl border border-surface-200/80 bg-surface-100 p-1 ${className}`} role="group">
         {options.map((option) => {
             const isSelected = value === option.value;
             return (

@@ -104,7 +104,7 @@ const FullscreenCompareModal = React.memo(({ before, after, daysDiff, weightDiff
                         type="button"
                         onClick={onClose}
                         aria-label="Lukk fullskjerm"
-                        className="text-white/75 hover:text-white min-h-[44px] min-w-[44px] p-2 rounded-full bg-white/10 hover:bg-white/18 backdrop-blur-md ring-1 ring-white/10 transition-colors active:bg-white/25"
+                        className="text-white/75 hover:text-white min-h-[44px] min-w-[44px] p-2 rounded-full bg-white/10 hover:bg-white/20 backdrop-blur-md ring-1 ring-white/10 transition-colors active:bg-white/25"
                     >
                         <X size={24} />
                     </button>
@@ -136,7 +136,7 @@ const FullscreenCompareModal = React.memo(({ before, after, daysDiff, weightDiff
                         <button
                             type="button"
                             onClick={onDownload}
-                            className="inline-flex items-center gap-2 py-2 px-3 sm:px-4 rounded-full backdrop-blur-md ring-1 ring-white/10 bg-white/10 text-white text-xs sm:text-sm font-medium hover:bg-white/18"
+                            className="inline-flex items-center gap-2 py-2 px-3 sm:px-4 rounded-full backdrop-blur-md ring-1 ring-white/10 bg-white/10 text-white text-xs sm:text-sm font-medium hover:bg-white/20"
                         >
                             <DownloadSimple size={16} /> Last ned begge
                         </button>
@@ -519,7 +519,7 @@ const GalleryView = React.memo(({ checkins = [], galleryImages = [], isCoach = f
         <div className="modal-backdrop fixed inset-0 z-[60] flex items-center justify-center bg-ink/60 backdrop-blur-sm animate-fade-in">
             <Card ref={uploadModalRef} className="flex max-h-full w-full max-w-sm min-w-0 flex-col overflow-hidden animate-scale-in" role="dialog" aria-modal="true" aria-labelledby="upload-images-title">
                 <div className="flex shrink-0 items-center justify-between px-6 pb-4 pt-6">
-                    <h2 id="upload-images-title" className="section-title text-[1.05rem]">Last opp bilder</h2>
+                    <h2 id="upload-images-title" className="text-xl font-display">Last opp bilder</h2>
                     <IconButton onClick={closeUploadModal} aria-label="Lukk" disabled={isUploading}>
                         <X size={20} />
                     </IconButton>
@@ -878,7 +878,7 @@ const GalleryView = React.memo(({ checkins = [], galleryImages = [], isCoach = f
                                         alt=""
                                     />
                                     {img.isGalleryImage && img.label && (
-                                        <span className={`absolute top-1.5 left-1.5 ${downloadMode || (isCoach && img.isGalleryImage && onDeleteGalleryImage) ? 'right-12' : 'right-1.5'} truncate bg-ink/80 text-white text-xs font-medium px-2 py-0.5 rounded-full backdrop-blur-sm`}>
+                                        <span className={`absolute top-1.5 left-1.5 ${downloadMode || (isCoach && img.isGalleryImage && onDeleteGalleryImage) ? 'right-10' : 'right-1.5'} truncate bg-ink/80 text-white text-xs font-medium px-2 py-0.5 rounded-full backdrop-blur-sm`}>
                                             {img.label}
                                         </span>
                                     )}
@@ -900,8 +900,10 @@ const GalleryView = React.memo(({ checkins = [], galleryImages = [], isCoach = f
                                     aria-label={`Slett ${img.label || 'bilde'} fra ${formatDateNO(img.date)}`}
                                     disabled={String(img.galleryImageId).startsWith('temp_') || deletingImageId === img.galleryImageId}
                                     tone="danger"
-                                    className="absolute top-1 right-1 z-10 rounded-lg bg-white/90 text-error shadow-sm backdrop-blur-sm">
-                                    {String(img.galleryImageId).startsWith('temp_') || deletingImageId === img.galleryImageId ? <CircleNotch size={18} className="animate-spin" /> : <Trash size={18} />}
+                                    className="absolute top-0 right-0 z-10 p-0 bg-transparent hover:bg-transparent active:bg-transparent">
+                                    <span className="flex h-7 w-7 items-center justify-center rounded-[999px] bg-white/90 text-error shadow-sm backdrop-blur-sm transition-colors hover:bg-white">
+                                        {String(img.galleryImageId).startsWith('temp_') || deletingImageId === img.galleryImageId ? <CircleNotch size={15} className="animate-spin" /> : <Trash size={15} />}
+                                    </span>
                                 </IconButton>}
                             </div>
                         ))}

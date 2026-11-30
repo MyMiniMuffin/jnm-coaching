@@ -170,7 +170,7 @@ const WeightProgressView = React.memo(({ checkins = EMPTY_LIST, periods = EMPTY_
             <div className="grid grid-cols-2 gap-4">
                 <Card className="p-5">
                     <p className="section-label mb-1">Total endring</p>
-                    <div className={`text-2xl font-semibold flex items-center gap-2 ${isSame ? 'text-ink-muted' : 'text-ink'}`}>
+                    <div className={`text-2xl font-semibold tabular-nums flex items-center gap-2 ${isSame ? 'text-ink-muted' : 'text-ink'}`}>
                         {totalChange > 0 ? '+' : ''}{totalChange.replace('.', ',')} kg
                         {isDown ? <TrendDown size={20} /> : isSame ? <Minus size={20} /> : <TrendUp size={20} />}
                     </div>
@@ -272,12 +272,15 @@ const WeightProgressView = React.memo(({ checkins = EMPTY_LIST, periods = EMPTY_
                                 </div>
                                 <div className="flex items-center gap-3">
                                     {prev && change !== 0 && (
-                                        <Badge variant="muted">
+                                        <Badge variant="muted" className="tabular-nums">
                                             {change < 0 ? <TrendDown size={12}/> : <TrendUp size={12}/>}
                                             {change > 0 ? '+' : ''}{change.toFixed(1).replace('.', ',')}
                                         </Badge>
                                     )}
-                                    <span className="font-semibold text-lg tabular-nums">{formatWeight(entry.weight)}</span>
+                                    <span className="font-semibold text-lg tabular-nums">
+                                        {formatWeight(entry.weight)}
+                                        <span className="ml-1 text-sm font-normal text-ink-muted">kg</span>
+                                    </span>
                                 </div>
                             </Card>
                         </div>
