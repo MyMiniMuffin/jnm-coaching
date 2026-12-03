@@ -1,5 +1,4 @@
 import { PushNotifications } from '@capacitor/push-notifications';
-import { Capacitor } from '@capacitor/core';
 import { isNativeApp } from './platform';
 import { extractPushHint } from './pushHints';
 
@@ -73,9 +72,6 @@ export const registerNativePushListeners = async ({
 export const registerNativePush = async () => {
     if (!isNativeApp()) {
         throw new Error('Pushvarsler er kun tilgjengelig i iOS-appen.');
-    }
-    if (Capacitor.getPlatform() === 'web') {
-        throw new Error('Pushvarsler er ikke tilgjengelig i nettleseren.');
     }
     await PushNotifications.register();
 };

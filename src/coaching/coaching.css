@@ -1,7 +1,6 @@
 .coaching-page {
     --coaching-black: #171717;
     --coaching-accent: #0e72b5;
-    --coaching-accent-dark: #0a578a;
     background: #fff;
     color: var(--coaching-black);
     font-family: var(--font-sans);
@@ -62,15 +61,12 @@
 }
 
 @media (min-width: 1024px) {
-    .coaching-side-photo {
-        max-width: 28rem;
-    }
-
     /* Fill the height left beside the form, so the photo ends level with
      * the form at every width (3:4 hung below it, 4:3 looked too small). */
     /* The image is taken out of the flow so it never sets the row height:
      * the form does, and the photo fills what is left. */
     .coaching-side-photo {
+        max-width: 28rem;
         position: relative;
         flex: 1 1 0;
         min-height: 18rem;
@@ -240,15 +236,4 @@
 .coaching-page[data-reveal-ready] [data-reveal].is-visible {
     opacity: 1;
     transform: none;
-}
-
-@media (prefers-reduced-motion: reduce) {
-    .coaching-page *,
-    .coaching-page *::before,
-    .coaching-page *::after {
-        scroll-behavior: auto !important;
-        animation-duration: 0.01ms !important;
-        animation-iteration-count: 1 !important;
-        transition-duration: 0.01ms !important;
-    }
 }

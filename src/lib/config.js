@@ -12,19 +12,8 @@ export const NAV_ITEMS = [
     { id: 'checkin', label: 'Rapport', icon: ClipboardText },
 ];
 
-// Motiverende sitater
-export const QUOTES = [
-    { text: "Små steg hver dag fører til store resultater.", author: "Ukjent" },
-    { text: "Du trenger ikke være perfekt, bare konsistent.", author: "Ukjent" },
-    { text: "Kroppen oppnår det sinnet tror på.", author: "Ukjent" },
-    { text: "Fremgang, ikke perfeksjon.", author: "Ukjent" },
-    { text: "Den eneste dårlige treningen er den som ikke ble gjort.", author: "Ukjent" },
-    { text: "Disiplin er broen mellom mål og resultater.", author: "Jim Rohn" },
-];
-
 // CheckIn form constants
 export const OPTIONS_1_TO_10 = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
-export const OPTIONS_0_TO_7 = [0, 1, 2, 3, 4, 5, 6, 7];
 export const INITIAL_FORM_DATA = {
     weight: '', sleep: 5, energy: 5, accuracy: 5,
     strengthSessions: 0, cardioSessions: 0,

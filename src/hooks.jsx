@@ -130,7 +130,6 @@ export const usePullToRefresh = (onRefresh, options = {}) => {
     const [pullDistance, setPullDistance] = useState(0);
     const [refreshing, setRefreshing] = useState(false);
     const startY = React.useRef(null);
-    const containerRef = React.useRef(null);
 
     const handleTouchStart = useCallback((e) => {
         if (!enabled || refreshing) return;
@@ -192,7 +191,6 @@ export const usePullToRefresh = (onRefresh, options = {}) => {
     }, [pullDistance, refreshing, threshold]);
 
     return {
-        containerRef,
         handlers: {
             onTouchStart: handleTouchStart,
             onTouchMove: handleTouchMove,
@@ -249,6 +247,8 @@ export const usePresence = (open, durationMs) => {
     return { mounted: open || mounted, closing: !open && mounted };
 };
 
+const FOCUSABLE_SELECTOR = 'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
+
 // --- Fokus-trapping hook for modaler ---
 export const useFocusTrap = (active = true) => {
     const ref = React.useRef(null);
@@ -262,12 +262,12 @@ export const useFocusTrap = (active = true) => {
         // fellen lagre et element i modalen som «forrige fokus».
         const previouslyFocused = document.activeElement;
         const initial = element.querySelector('[data-autofocus]')
-            || element.querySelector('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])');
+            || element.querySelector(FOCUSABLE_SELECTOR);
         initial?.focus();
 
         const handleKeyDown = (e) => {
             if (e.key !== 'Tab') return;
-            const focusableEls = element.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])');
+            const focusableEls = element.querySelectorAll(FOCUSABLE_SELECTOR);
             if (focusableEls.length === 0) return;
             const first = focusableEls[0];
             const last = focusableEls[focusableEls.length - 1];

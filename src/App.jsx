@@ -50,10 +50,9 @@ const CoachDashboard = lazyView(() => import('./views/CoachDashboard'));
 const DashboardView = lazyView(() => import('./views/DashboardView'));
 const WeightProgressView = lazyView(() => import('./views/WeightProgressView'));
 const GalleryView = lazyView(() => import('./views/GalleryView'));
-const DietPlansSection = lazyView(() => import('./views/DietPlansSection'));
-const WorkoutPlansSection = lazyView(() => import('./views/WorkoutPlansSection'));
+const NamedPlansSection = lazyView(() => import('./views/NamedPlansSection'));
 const CheckInView = lazyView(() => import('./views/CheckInView'));
-const ATHLETE_VIEWS = [DashboardView, CheckInView, DietPlansSection, WorkoutPlansSection, GalleryView, WeightProgressView];
+const ATHLETE_VIEWS = [DashboardView, CheckInView, NamedPlansSection, GalleryView, WeightProgressView];
 
 const isPlainObject = (value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 
@@ -1782,8 +1781,8 @@ const App = () => {
                                 onAddGalleryImage={handleAddGalleryImage}
                                 onDeleteGalleryImage={handleDeleteGalleryImage}
                             /> :
-                            activeTab === 'diet' ? <DietPlansSection content={currentData.dietPlan} onSave={handleSaveDietPlan} isReadOnly={!isCoach || Boolean(viewingClient?.is_archived)} isArchived={Boolean(isCoach && viewingClient?.is_archived)} /> :
-                            activeTab === 'workout' ? <WorkoutPlansSection content={currentData.workoutPlan} onSave={handleSaveWorkoutPlan} isReadOnly={!isCoach || Boolean(viewingClient?.is_archived)} isArchived={Boolean(isCoach && viewingClient?.is_archived)} /> :
+                            activeTab === 'diet' ? <NamedPlansSection type="diet" content={currentData.dietPlan} onSave={handleSaveDietPlan} isReadOnly={!isCoach || Boolean(viewingClient?.is_archived)} isArchived={Boolean(isCoach && viewingClient?.is_archived)} /> :
+                            activeTab === 'workout' ? <NamedPlansSection type="workout" content={currentData.workoutPlan} onSave={handleSaveWorkoutPlan} isReadOnly={!isCoach || Boolean(viewingClient?.is_archived)} isArchived={Boolean(isCoach && viewingClient?.is_archived)} /> :
                             <CheckInView canDownloadImages={isCoach} checkins={currentData.checkins || []} onNewCheckin={handleNewCheckin} onDelete={handleDeleteCheckin} onUpdate={handleUpdateCheckin} canEdit={Boolean(viewingClient) && !isClientPreview} isReadOnly={isCoach} isPreview={isClientPreview} canDelete={Boolean(viewingClient) && !isClientPreview} stepGoal={currentData.stepGoal} draftKey={viewingClient?.id || currentUser?.id || 'default'} uploadUserId={viewingClient?.id} startDate={currentData.startDate} totalWeeks={currentData.totalWeeks} />}
                         </div>
                         </Suspense>
