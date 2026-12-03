@@ -23,8 +23,8 @@ const initialValues = {
     'bot-field': '',
 };
 
-const Field = ({ label, children, optional = false }) => (
-    <div>
+const Field = ({ label, hint, children, optional = false }) => (
+    <div className="onboarding-field-wrap">
         <label htmlFor={children.props.id} className="onboarding-label mb-2">
             {label}{optional && <span className="font-normal text-black/45"> (valgfritt)</span>}
         </label>
@@ -259,7 +259,7 @@ const OnboardingForm = () => {
                 <label>Ikke fyll ut dette feltet: <input name="bot-field" value={values['bot-field']} onChange={updateValue} /></label>
             </p>
 
-            <section ref={sectionRef} tabIndex="-1" className="outline-none" aria-labelledby={`step-${currentStep}-title`}>
+            <section ref={sectionRef} tabIndex="-1" className="onboarding-step outline-none" aria-labelledby={`step-${currentStep}-title`}>
                 {currentStep === 0 && (
                     <>
                         <div className="onboarding-step-heading">
@@ -328,9 +328,11 @@ const OnboardingForm = () => {
                             </div>
                             <div className="sm:col-span-2">
                                 <div className="onboarding-photo-section">
-                                    <div className="flex items-baseline justify-between gap-3">
-                                        <h3 className="onboarding-label">Fremgangsbilder</h3>
-                                        <span className="text-xs text-black/40">Valgfritt</span>
+                                    <div>
+                                        <div className="flex items-baseline justify-between gap-3">
+                                            <h3 className="onboarding-label">Fremgangsbilder</h3>
+                                            <span className="text-xs text-black/40">Valgfritt</span>
+                                        </div>
                                     </div>
                                     <div className="mt-4 grid gap-3 sm:grid-cols-3">
                                         <PhotoField id="front-photo" label="Forfra" file={photos.front} onChange={handlePhotoChange('front')} />

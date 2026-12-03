@@ -135,19 +135,24 @@ export const parsePlan = (content, type) => {
     return parseLegacyPlan(content, type);
 };
 
+const normalizeItem = (item) => {
+    const source = typeof item === 'string' ? { text: item } : item || {};
+    return {
+        text: String(source.text || '').trim(),
+        sets: String(source.sets || '').trim(),
+        reps: String(source.reps || '').trim(),
+        subItems: (source.subItems || [])
+            .map(subItem => String(typeof subItem === 'string' ? subItem : subItem?.text || '').trim())
+            .filter(Boolean)
+    };
+};
+
 export const serializePlan = (plan) => {
     const sections = (plan?.sections || [])
         .map(section => ({
             title: String(section.title || '').trim(),
             items: (section.items || [])
-                .map(item => ({
-                    text: String(typeof item === 'string' ? item : item?.text || '').trim(),
-                    sets: String(typeof item === 'string' ? '' : item?.sets || '').trim(),
-                    reps: String(typeof item === 'string' ? '' : item?.reps || '').trim(),
-                    subItems: (typeof item === 'string' ? [] : item?.subItems || [])
-                        .map(subItem => String(typeof subItem === 'string' ? subItem : subItem?.text || '').trim())
-                        .filter(Boolean)
-                }))
+                .map(normalizeItem)
                 .filter(item => item.text || item.sets || item.reps || item.subItems.length)
         }))
         .filter(section => section.title || section.items.length);
@@ -164,21 +169,11 @@ export const serializePlan = (plan) => {
 export const serializePlanAsPlainText = (plan) => (plan?.sections || [])
     .map(section => {
         const title = String(section?.title || '').trim();
-        const items = (section?.items || [])
-            .flatMap(item => {
-                const source = typeof item === 'string' ? { text: item } : item || {};
-                const text = String(source.text || '').trim();
-                const sets = String(source.sets || '').trim();
-                const reps = String(source.reps || '').trim();
-                const line = text && (sets || reps)
-                    ? `${text}: ${sets || '–'} × ${reps || '–'}`
-                    : text;
-                const subItems = (source.subItems || [])
-                    .map(subItem => String(typeof subItem === 'string' ? subItem : subItem?.text || '').trim())
-                    .filter(Boolean)
-                    .map(subItem => `  - ${subItem}`);
-                return [line, ...subItems].filter(Boolean);
-            });
+        const items = (section?.items || []).flatMap(raw => {
+            const { text, sets, reps, subItems } = normalizeItem(raw);
+            const line = text && (sets || reps) ? `${text}: ${sets || '–'} × ${reps || '–'}` : text;
+            return [line, ...subItems.map(sub => `  - ${sub}`)].filter(Boolean);
+        });
         return [title ? `[${title}]` : '', ...items].filter(Boolean).join('\n');
     })
     .filter(Boolean)

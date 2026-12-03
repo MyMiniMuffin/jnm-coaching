@@ -1,10 +1,9 @@
 import { haptic } from './haptic.js';
 import { shareNativeFile } from './nativeFiles.js';
-import { Capacitor } from '@capacitor/core';
+import { isNativeApp } from './platform.js';
 
 export const getOriginalImage = (url) => {
-    if (!url || typeof url !== 'string') return url;
-    if (!url.includes('cloudinary.com')) return url;
+    if (!url || typeof url !== 'string' || !url.includes('cloudinary.com')) return url;
     return url.replace(/\/upload\/((?:(?!\/v\d+\/)[^/])+)\/(v\d+\/)/, '/upload/$2');
 };
 
@@ -45,12 +44,21 @@ const triggerAnchorDownload = (href, filename) => {
     link.remove();
 };
 
+const saveBlob = async (blob, filename, revokeMs) => {
+    if (await shareNativeFile(blob, filename)) return false;
+    const objectUrl = URL.createObjectURL(blob);
+    try {
+        triggerAnchorDownload(objectUrl, filename);
+        return true;
+    } finally {
+        setTimeout(() => URL.revokeObjectURL(objectUrl), revokeMs);
+    }
+};
+
 export const createImageArchive = async (images) => {
     if (!images.length) throw new Error('Ingen bilder valgt.');
     const { default: JSZip } = await import('jszip');
     const archive = new JSZip();
-    // Fetch a small batch concurrently, without opening a connection for every
-    // image in a large gallery. Keep filenames tied to the original selection.
     for (let offset = 0; offset < images.length; offset += 4) {
         const batch = await Promise.all(images.slice(offset, offset + 4).map(async (image, index) => {
             const source = getOriginalImage(image.url);
@@ -74,14 +82,7 @@ export const createImageArchive = async (images) => {
 export const downloadImagesArchive = async (images) => {
     const contents = await createImageArchive(images);
     const blob = new Blob([contents], { type: 'application/zip' });
-    if (await shareNativeFile(blob, 'jnm-bilder.zip')) return;
-    const objectUrl = URL.createObjectURL(blob);
-    try {
-        triggerAnchorDownload(objectUrl, 'jnm-bilder.zip');
-        haptic('save');
-    } finally {
-        setTimeout(() => URL.revokeObjectURL(objectUrl), 60000);
-    }
+    if (await saveBlob(blob, 'jnm-bilder.zip', 60000)) haptic('save');
 };
 
 export const downloadImageFile = async (url, filename = 'jnm-bilde.jpg') => {
@@ -93,18 +94,12 @@ export const downloadImageFile = async (url, filename = 'jnm-bilde.jpg') => {
     try {
         const response = await fetch(source, { mode: 'cors' });
         if (!response.ok) throw new Error('Kunne ikke hente bildet.');
-        const blob = await response.blob();
-        if (await shareNativeFile(blob, filename)) return;
-        const objectUrl = URL.createObjectURL(blob);
-        triggerAnchorDownload(objectUrl, filename);
-        setTimeout(() => URL.revokeObjectURL(objectUrl), 1500);
-        return;
+        await saveBlob(await response.blob(), filename, 1500);
     } catch (error) {
-        if (Capacitor.isNativePlatform()) throw error;
+        if (isNativeApp()) throw error;
         if (source.includes('cloudinary.com')) {
             const stem = filename.replace(/\.[a-z0-9]+$/i, '');
-            const attachmentUrl = source.replace('/upload/', `/upload/fl_attachment:${encodeURIComponent(stem)}/`);
-            triggerAnchorDownload(attachmentUrl, filename);
+            triggerAnchorDownload(source.replace('/upload/', `/upload/fl_attachment:${encodeURIComponent(stem)}/`), filename);
             return;
         }
         throw new Error('Kunne ikke laste ned bildet.');

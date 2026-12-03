@@ -1,11 +1,6 @@
-// ============================================
-// SESSION MANAGEMENT v3 - FIKSET FOR PWA
-// ============================================
-
 const SESSION_KEY = 'jnm_session';
-const SESSION_TIMEOUT_MS = 30 * 24 * 60 * 60 * 1000; // 30 dager
+const SESSION_TIMEOUT_MS = 30 * 24 * 60 * 60 * 1000;
 
-// Lagre session med all nødvendig info
 export const saveSession = (userData) => {
     try {
         const sessionData = {
@@ -26,33 +21,25 @@ export const saveSession = (userData) => {
     }
 };
 
-// Hent session - ROBUST versjon som IKKE sletter ved feil
 export const getSession = () => {
     try {
         const data = localStorage.getItem(SESSION_KEY);
-        if (!data) {
-            return null;
-        }
+        if (!data) return null;
 
         const session = JSON.parse(data);
 
-        // Sjekk utløpstid
         if (session.expiresAt && Date.now() > session.expiresAt) {
             localStorage.removeItem(SESSION_KEY);
             return null;
         }
 
-        // Returner brukerdata - håndter både gammelt og nytt format
-        const user = session.user || (session.id ? session : null);
-        return user;
+        return session.user || (session.id ? session : null);
     } catch (e) {
         console.error('[Session] Parse-feil:', e);
-        // VIKTIG: Ikke slett ved parse-feil - kan være midlertidig
         return null;
     }
 };
 
-// Hent token
 export const getToken = () => {
     try {
         const data = localStorage.getItem(SESSION_KEY);
@@ -65,12 +52,8 @@ export const getToken = () => {
     }
 };
 
-// Slett session - KUN ved eksplisitt utlogging
 export const clearSession = () => {
     localStorage.removeItem(SESSION_KEY);
 };
 
-// Sjekk om vi har gyldig session (for visibility change)
-export const hasValidSession = () => {
-    return getSession() !== null && getToken() !== null;
-};
+export const hasValidSession = () => getSession() !== null && getToken() !== null;

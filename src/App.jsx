@@ -1,10 +1,10 @@
 import React, { useState, useEffect, useCallback, useRef, Suspense } from 'react';
-import { CircleNotch, Pause, Eye, SignOut, CaretLeft } from '@phosphor-icons/react';
+import { Pause, Eye, SignOut, CaretLeft } from '@phosphor-icons/react';
 
 // Lib
 import { saveSession, getSession, getToken, clearSession, hasValidSession } from './lib/session';
 import { api, cache } from './lib/api';
-import { APP_ICON, INITIAL_DATA_STATE, TAB_ORDER } from './lib/config';
+import { INITIAL_DATA_STATE, TAB_ORDER } from './lib/config';
 import { clearUiState, isUiStateFresh, readUiState, saveUiState } from './lib/uiState';
 import { getNotificationPermission, prefetchViews, supportsPushNotifications, supportsWebPushNotifications, urlBase64ToUint8Array } from './lib/browserCapabilities';
 import { isNativeApp } from './lib/platform';
@@ -77,30 +77,30 @@ const readCachedUserData = (userId) => {
     return isPlainObject(cached) ? mergeUserData(INITIAL_DATA_STATE, cached) : INITIAL_DATA_STATE;
 };
 
+const scheduleIdle = (fn, timeout, fallbackDelay) => {
+    if (typeof window !== 'undefined' && typeof window.requestIdleCallback === 'function') {
+        const idleId = window.requestIdleCallback(fn, { timeout });
+        return () => window.cancelIdleCallback?.(idleId);
+    }
+    const timeoutId = window.setTimeout(fn, fallbackDelay);
+    return () => window.clearTimeout(timeoutId);
+};
+
+const TOUCH_EVENTS = ['onTouchStart', 'onTouchMove', 'onTouchEnd', 'onTouchCancel'];
+
 // Keep gesture state below App so dragging only redraws the refresh indicator.
 // The children keep their identity while this component updates its own state.
 const RefreshFrame = ({ children, onRefresh, enabled, swipeHandlers }) => {
     const { handlers, pullIndicator } = usePullToRefresh(onRefresh, { enabled });
+    const touchProps = Object.fromEntries(TOUCH_EVENTS.map((name) => [
+        name,
+        (event) => {
+            swipeHandlers[name](event);
+            handlers[name](event);
+        }
+    ]));
     return (
-        <div
-            className="app-frame app-frame-nav"
-            onTouchStart={(event) => {
-                swipeHandlers.onTouchStart(event);
-                handlers.onTouchStart(event);
-            }}
-            onTouchMove={(event) => {
-                swipeHandlers.onTouchMove(event);
-                handlers.onTouchMove(event);
-            }}
-            onTouchEnd={(event) => {
-                swipeHandlers.onTouchEnd(event);
-                handlers.onTouchEnd(event);
-            }}
-            onTouchCancel={(event) => {
-                swipeHandlers.onTouchCancel(event);
-                handlers.onTouchCancel(event);
-            }}
-        >
+        <div className="app-frame app-frame-nav" {...touchProps}>
             {pullIndicator}
             {children}
         </div>
@@ -136,7 +136,6 @@ const App = () => {
         const user = readBootUser();
         return user?.role === 'athlete' ? readCachedUserData(user.id) : INITIAL_DATA_STATE;
     });
-    const [isLoading, setIsLoading] = useState(false);
     const [isUsersLoading, setIsUsersLoading] = useState(false);
     const [showReauthPrompt, setShowReauthPrompt] = useState(false);
     const [notificationPermission, setNotificationPermission] = useState(getNotificationPermission);
@@ -385,33 +384,26 @@ const App = () => {
             return;
         }
 
-        if (notificationPermission === 'denied') {
-            toast(
-                isNativeApp()
-                    ? 'Varsler er blokkert. Åpne iOS-innstillinger for JNM Coaching for å tillate varsler.'
-                    : 'Systemvarsler er blokkert i nettleseren.',
-                'error'
-            );
-            return;
-        }
+        const toastBlocked = () => toast(
+            isNativeApp()
+                ? 'Varsler er blokkert. Åpne iOS-innstillinger for JNM Coaching for å tillate varsler.'
+                : 'Systemvarsler er blokkert i nettleseren.',
+            'error'
+        );
 
         let permission = notificationPermission;
+        if (permission === 'denied') {
+            toastBlocked();
+            return;
+        }
         if (permission !== 'granted') {
             permission = isNativeApp()
                 ? await requestNativeNotificationPermission()
                 : await Notification.requestPermission();
             setNotificationPermission(permission);
         }
-
         if (permission !== 'granted') {
-            if (permission === 'denied') {
-                toast(
-                    isNativeApp()
-                        ? 'Varsler er blokkert. Åpne iOS-innstillinger for JNM Coaching for å tillate varsler.'
-                        : 'Systemvarsler er blokkert i nettleseren.',
-                    'error'
-                );
-            }
+            if (permission === 'denied') toastBlocked();
             return;
         }
 
@@ -455,12 +447,8 @@ const App = () => {
                     if (Array.isArray(cachedUsers) && cachedUsers.length) {
                         setAllUsers(cachedUsers);
                     }
-                    setIsLoading(false);
-                    return; // isLoading allerede satt til false
                 }
             }
-
-            setIsLoading(false);
         };
         init();
     }, []);
@@ -487,38 +475,18 @@ const App = () => {
         if (isNativeApp() || !currentUser || typeof window === 'undefined' || !('serviceWorker' in navigator)) {
             return;
         }
-
-        const registerServiceWorker = () => {
+        return scheduleIdle(() => {
             navigator.serviceWorker.register('/sw.js')
-                .then(registration => {
-                    serviceWorkerRegistrationRef.current = registration;
-                })
-                .catch(error => {
-                    console.error('[Push] Kunne ikke registrere service worker:', error);
-                });
-        };
-
-        if ('requestIdleCallback' in window) {
-            const idleId = requestIdleCallback(registerServiceWorker, { timeout: 3000 });
-            return () => cancelIdleCallback(idleId);
-        }
-
-        const timeoutId = setTimeout(registerServiceWorker, 1500);
-        return () => clearTimeout(timeoutId);
+                .then(registration => { serviceWorkerRegistrationRef.current = registration; })
+                .catch(error => console.error('[Push] Kunne ikke registrere service worker:', error));
+        }, 3000, 1500);
     }, [currentUser?.id]);
 
     // Prefetch view-chunks når appen er lastet (gjør tab-bytte instant)
     useEffect(() => {
         if (!currentUser) return;
         const views = currentUser.role === 'coach' ? [CoachDashboard, ...ATHLETE_VIEWS] : ATHLETE_VIEWS;
-
-        if ('requestIdleCallback' in window) {
-            const idleId = requestIdleCallback(() => prefetchViews(views), { timeout: 3000 });
-            return () => cancelIdleCallback(idleId);
-        } else {
-            const timeoutId = setTimeout(() => prefetchViews(views), 2000);
-            return () => clearTimeout(timeoutId);
-        }
+        return scheduleIdle(() => prefetchViews(views), 3000, 2000);
     }, [currentUser?.role]);
 
     // Visibility change handler - sjekk session når app blir synlig
@@ -652,17 +620,11 @@ const App = () => {
         }
 
         // Ikke konkurrer med den kritiske brukerliste-henten ved oppstart.
-        const run = () => {
+        return scheduleIdle(() => {
             ensureCoachPushSubscription().catch(error => {
                 console.error('[Push] Kunne ikke sikre coach-abonnement:', error);
             });
-        };
-        if (typeof window.requestIdleCallback === 'function') {
-            const idleId = window.requestIdleCallback(run, { timeout: 4000 });
-            return () => window.cancelIdleCallback?.(idleId);
-        }
-        const timeoutId = window.setTimeout(run, 2000);
-        return () => window.clearTimeout(timeoutId);
+        }, 4000, 2000);
     }, [currentUser?.role, notificationPermission, ensureCoachPushSubscription]);
 
     useEffect(() => {
@@ -700,20 +662,6 @@ const App = () => {
         }
     }, []);
 
-    const handleLogout = useCallback(() => {
-        setIsClientPreview(false);
-        clearSession();
-        cache.invalidateAll();
-        clearUiState();
-        hasRestoredUiStateRef.current = false;
-        restoreScrollYRef.current = null;
-        setCurrentUser(null);
-        setViewingClient(null);
-        setShowReauthPrompt(false);
-        setActiveTab('dashboard');
-        setAppBadgeCount(0);
-    }, []);
-
     const handleReauth = useCallback(() => {
         setIsClientPreview(false);
         clearSession();
@@ -725,6 +673,12 @@ const App = () => {
         setViewingClient(null);
         setShowReauthPrompt(false);
     }, []);
+
+    const handleLogout = useCallback(() => {
+        handleReauth();
+        setActiveTab('dashboard');
+        setAppBadgeCount(0);
+    }, [handleReauth]);
 
     const handleNewCheckin = useCallback(async (entry) => {
         if (!viewingClient) return;
@@ -753,126 +707,91 @@ const App = () => {
 
         const updates = typeof keyOrObj === 'string' ? { [keyOrObj]: value } : keyOrObj;
         const isPeriodAction = ['create_period', 'end_period', 'update_period', 'delete_period'].includes(updates?.action);
+        const lockRef = isPeriodAction ? periodActionSavingRef : savingRef;
 
-        if (isPeriodAction) {
-            if (periodActionSavingRef.current) return;
-            periodActionSavingRef.current = true;
-        } else {
-            if (savingRef.current) return { error: 'En annen endring lagres. Prøv igjen om litt.' };
-            savingRef.current = true;
+        if (lockRef.current) {
+            return isPeriodAction ? undefined : { error: 'En annen endring lagres. Prøv igjen om litt.' };
         }
+        lockRef.current = true;
 
         let previousData;
+        const requireAuth = (result) => {
+            if (!result.authError) return false;
+            setShowReauthPrompt(true);
+            if (previousData) setCurrentData(previousData);
+            return true;
+        };
+        const AUTH_ERROR = { error: 'Økten er utløpt. Logg inn på nytt.' };
 
         try {
-            // Håndter periode-spesifikke actions
             if (updates.action === 'create_period') {
                 const result = await api.createPeriod(viewingClient.id, updates.name, updates.startingWeight, updates.goalWeight);
-                if (result.authError) {
-                    setShowReauthPrompt(true);
-                    return { error: 'Økten er utløpt. Logg inn på nytt.' };
-                }
-                if (!result.data?.period) return { error: 'Kunne ikke opprette runden.' };
-                const newPeriod = result.data.period;
+                if (requireAuth(result)) return AUTH_ERROR;
+                const newPeriod = result.data?.period;
+                if (!newPeriod) return { error: 'Kunne ikke opprette runden.' };
                 setCurrentData(prev => ({
                     ...prev,
-                    periods: [
-                        newPeriod,
-                        ...(prev.periods || []).map(period => ({ ...period, isActive: false }))
-                    ],
+                    periods: [newPeriod, ...(prev.periods || []).map(p => ({ ...p, isActive: false }))],
                     currentPeriodId: newPeriod.id,
                     startingWeight: newPeriod.startingWeight
                 }));
                 return true;
-            } else if (updates.action === 'end_period') {
+            }
+            if (updates.action === 'end_period') {
                 const result = await api.endPeriod(viewingClient.id, updates.periodId);
-                if (result.authError) {
-                    setShowReauthPrompt(true);
-                    return { error: 'Økten er utløpt. Logg inn på nytt.' };
-                }
+                if (requireAuth(result)) return AUTH_ERROR;
                 const endDate = new Date().toISOString();
                 setCurrentData(prev => ({
                     ...prev,
-                    periods: (prev.periods || []).map(period =>
-                        period.id === updates.periodId
-                            ? { ...period, isActive: false, endDate }
-                            : period
-                    ),
+                    periods: (prev.periods || []).map(p => p.id === updates.periodId ? { ...p, isActive: false, endDate } : p),
                     currentPeriodId: prev.currentPeriodId === updates.periodId ? null : prev.currentPeriodId
                 }));
                 return true;
-            } else if (updates.action === 'update_period') {
+            }
+            if (updates.action === 'update_period') {
                 const { periodId, ...periodUpdates } = updates;
                 const result = await api.updatePeriod(viewingClient.id, periodId, periodUpdates);
-                if (result.authError) {
-                    setShowReauthPrompt(true);
-                    return { error: 'Økten er utløpt. Logg inn på nytt.' };
-                }
-                setCurrentData(prev => {
-                    const updatedPeriods = (prev.periods || []).map(period =>
-                        period.id === periodId
-                            ? {
-                                ...period,
-                                ...(periodUpdates.name !== undefined ? { name: periodUpdates.name.trim() } : {}),
-                                ...(periodUpdates.startDate !== undefined ? { startDate: periodUpdates.startDate || null } : {}),
-                                ...(periodUpdates.endDate !== undefined ? { endDate: periodUpdates.endDate || null } : {}),
-                                ...(periodUpdates.startingWeight !== undefined ? { startingWeight: parseFloat(periodUpdates.startingWeight) } : {}),
-                                ...(periodUpdates.goalWeight !== undefined ? { goalWeight: periodUpdates.goalWeight ? parseFloat(periodUpdates.goalWeight) : null } : {}),
-                                ...(periodUpdates.notes !== undefined ? { notes: periodUpdates.notes } : {})
-                            }
-                            : period
-                    );
-                    return {
-                        ...prev,
-                        periods: updatedPeriods,
-                        startingWeight: prev.currentPeriodId === periodId && periodUpdates.startingWeight !== undefined
-                            ? parseFloat(periodUpdates.startingWeight)
-                            : prev.startingWeight
-                    };
-                });
-                return true;
-            } else if (updates.action === 'delete_period') {
-                const result = await api.deletePeriod(viewingClient.id, updates.periodId);
-                if (result.authError) {
-                    setShowReauthPrompt(true);
-                    return { error: 'Økten er utløpt. Logg inn på nytt.' };
-                }
+                if (requireAuth(result)) return AUTH_ERROR;
                 setCurrentData(prev => ({
                     ...prev,
-                    periods: (prev.periods || []).filter(period => period.id !== updates.periodId),
+                    periods: (prev.periods || []).map(period => period.id !== periodId ? period : {
+                        ...period,
+                        ...(periodUpdates.name !== undefined ? { name: periodUpdates.name.trim() } : {}),
+                        ...(periodUpdates.startDate !== undefined ? { startDate: periodUpdates.startDate || null } : {}),
+                        ...(periodUpdates.endDate !== undefined ? { endDate: periodUpdates.endDate || null } : {}),
+                        ...(periodUpdates.startingWeight !== undefined ? { startingWeight: parseFloat(periodUpdates.startingWeight) } : {}),
+                        ...(periodUpdates.goalWeight !== undefined ? { goalWeight: periodUpdates.goalWeight ? parseFloat(periodUpdates.goalWeight) : null } : {}),
+                        ...(periodUpdates.notes !== undefined ? { notes: periodUpdates.notes } : {})
+                    }),
+                    startingWeight: prev.currentPeriodId === periodId && periodUpdates.startingWeight !== undefined
+                        ? parseFloat(periodUpdates.startingWeight)
+                        : prev.startingWeight
+                }));
+                return true;
+            }
+            if (updates.action === 'delete_period') {
+                const result = await api.deletePeriod(viewingClient.id, updates.periodId);
+                if (requireAuth(result)) return AUTH_ERROR;
+                setCurrentData(prev => ({
+                    ...prev,
+                    periods: (prev.periods || []).filter(p => p.id !== updates.periodId),
                     currentPeriodId: prev.currentPeriodId === updates.periodId ? null : prev.currentPeriodId,
                     startingWeight: prev.currentPeriodId === updates.periodId ? null : prev.startingWeight,
-                    checkins: (prev.checkins || []).map(checkin =>
-                        checkin.periodId === updates.periodId ? { ...checkin, periodId: null } : checkin
-                    )
+                    checkins: (prev.checkins || []).map(c => c.periodId === updates.periodId ? { ...c, periodId: null } : c)
                 }));
                 return true;
-            } else if (updates.action === 'pause') {
+            }
+            if (updates.action === 'pause' || updates.action === 'resume') {
+                const isPause = updates.action === 'pause';
                 const result = await api.saveUserData(viewingClient.id, updates);
-                if (result.authError) {
-                    setShowReauthPrompt(true);
-                    return { error: 'Økten er utløpt. Logg inn på nytt.' };
-                }
+                if (requireAuth(result)) return AUTH_ERROR;
                 setCurrentData(prev => ({
                     ...prev,
-                    isPaused: result.data?.isPaused ?? true,
-                    pausedAt: result.data?.pausedAt || new Date().toISOString()
+                    isPaused: result.data?.isPaused ?? isPause,
+                    pausedAt: isPause ? (result.data?.pausedAt || new Date().toISOString()) : (result.data?.pausedAt ?? null),
+                    ...(isPause ? {} : { startDate: result.data?.startDate ?? prev.startDate })
                 }));
-                toast('Planen er pauset');
-                return true;
-            } else if (updates.action === 'resume') {
-                const result = await api.saveUserData(viewingClient.id, updates);
-                if (result.authError) {
-                    setShowReauthPrompt(true);
-                    return { error: 'Økten er utløpt. Logg inn på nytt.' };
-                }
-                setCurrentData(prev => ({
-                    ...prev,
-                    isPaused: result.data?.isPaused ?? false,
-                    pausedAt: result.data?.pausedAt ?? null,
-                    startDate: result.data?.startDate ?? prev.startDate
-                }));
-                toast('Planen er gjenopptatt');
+                toast(isPause ? 'Planen er pauset' : 'Planen er gjenopptatt');
                 return true;
             }
 
@@ -886,11 +805,7 @@ const App = () => {
                 };
             });
             const result = await api.saveUserData(viewingClient.id, updates);
-            if (result.authError) {
-                setShowReauthPrompt(true);
-                setCurrentData(previousData);
-                return { error: 'Økten er utløpt. Logg inn på nytt.' };
-            }
+            if (requireAuth(result)) return AUTH_ERROR;
             toast('Lagret');
             return true;
         } catch (e) {
@@ -899,11 +814,7 @@ const App = () => {
             toast(message, 'error');
             return { error: message };
         } finally {
-            if (isPeriodAction) {
-                periodActionSavingRef.current = false;
-            } else {
-                savingRef.current = false;
-            }
+            lockRef.current = false;
         }
     }, [viewingClient, toast]);
 
@@ -913,55 +824,43 @@ const App = () => {
         if (result !== true) throw new Error(result?.error || 'Kunne ikke lagre treningsplanen');
     }, [handleUpdateData]);
 
-    const handleUpdateCheckin = useCallback(async (checkinId, updates) => {
+    const mutateCheckinsOptimistically = useCallback(async (optimisticUpdate, request, errorFallback, onSuccess) => {
         if (!viewingClient) return;
         let previousCheckins;
         setCurrentData(prev => {
             previousCheckins = prev.checkins;
-            return {
-                ...prev,
-                checkins: prev.checkins.map(c => c.id === checkinId ? { ...c, ...updates } : c)
-            };
+            return { ...prev, checkins: optimisticUpdate(prev.checkins) };
         });
         try {
-            const result = await api.updateCheckin(viewingClient.id, checkinId, updates);
+            const result = await request(viewingClient.id);
             if (result.authError) {
                 setShowReauthPrompt(true);
                 setCurrentData(prev => ({ ...prev, checkins: previousCheckins }));
                 return;
             }
-            const saved = result.data?.checkin;
-            if (saved) {
-                setCurrentData(prev => ({
-                    ...prev,
-                    checkins: prev.checkins.map(c => c.id === checkinId ? saved : c)
-                }));
-            }
-            toast('Ukesrapport oppdatert');
+            onSuccess?.(result);
         } catch (e) {
-            toast(e.message || 'Kunne ikke oppdatere ukesrapporten', 'error');
+            toast(e.message || errorFallback, 'error');
             setCurrentData(prev => ({ ...prev, checkins: previousCheckins }));
         }
     }, [viewingClient, toast]);
 
-    const handleDeleteCheckin = useCallback(async (checkinId) => {
-        if (!viewingClient) return;
-        let previousCheckins;
-        setCurrentData(prev => {
-            previousCheckins = prev.checkins;
-            return { ...prev, checkins: prev.checkins.filter(c => c.id !== checkinId) };
-        });
-        try {
-            const result = await api.deleteCheckin(viewingClient.id, checkinId);
-            if (result.authError) {
-                setShowReauthPrompt(true);
-                setCurrentData(prev => ({ ...prev, checkins: previousCheckins }));
-            }
-        } catch (e) {
-            toast(e.message || 'Kunne ikke slette ukesrapporten', 'error');
-            setCurrentData(prev => ({ ...prev, checkins: previousCheckins }));
+    const handleUpdateCheckin = useCallback((checkinId, updates) => mutateCheckinsOptimistically(
+        (list) => list.map(c => c.id === checkinId ? { ...c, ...updates } : c),
+        (userId) => api.updateCheckin(userId, checkinId, updates),
+        'Kunne ikke oppdatere ukesrapporten',
+        (result) => {
+            const saved = result.data?.checkin;
+            if (saved) setCurrentData(prev => ({ ...prev, checkins: prev.checkins.map(c => c.id === checkinId ? saved : c) }));
+            toast('Ukesrapport oppdatert');
         }
-    }, [viewingClient, toast]);
+    ), [mutateCheckinsOptimistically, toast]);
+
+    const handleDeleteCheckin = useCallback((checkinId) => mutateCheckinsOptimistically(
+        (list) => list.filter(c => c.id !== checkinId),
+        (userId) => api.deleteCheckin(userId, checkinId),
+        'Kunne ikke slette ukesrapporten'
+    ), [mutateCheckinsOptimistically]);
 
     useEffect(() => {
         viewingClientRef.current = viewingClient;
@@ -1050,29 +949,26 @@ const App = () => {
         coachUnreadSnapshotRef.current.set(client.id, 0);
         removeNativeNotificationsForClient(client.id);
 
+        const restoreUnread = () => {
+            setAllUsers(prev => prev.map(u => u.id === client.id ? { ...u, unreadCheckins: previousUnread } : u));
+            coachUnreadSnapshotRef.current.set(client.id, previousUnread);
+        };
+
         api.markCheckinsRead(client.id, readBound.upToId).then(result => {
             if (result.authError) {
                 setShowReauthPrompt(true);
-                setAllUsers(prev => prev.map(u =>
-                    u.id === client.id ? { ...u, unreadCheckins: previousUnread } : u
-                ));
-                coachUnreadSnapshotRef.current.set(client.id, previousUnread);
+                restoreUnread();
                 return;
             }
 
             const syncedTotal = Number(result.data?.unreadTotal);
             if (Number.isFinite(syncedTotal)) {
                 setAppBadgeCount(syncedTotal);
-                if (syncedTotal === 0) {
-                    clearNativeDeliveredNotifications();
-                }
+                if (syncedTotal === 0) clearNativeDeliveredNotifications();
             }
         }).catch(e => {
             console.error('Kunne ikke markere innsjekk som lest:', e);
-            setAllUsers(prev => prev.map(u =>
-                u.id === client.id ? { ...u, unreadCheckins: previousUnread } : u
-            ));
-            coachUnreadSnapshotRef.current.set(client.id, previousUnread);
+            restoreUnread();
         });
     }, []);
 
@@ -1305,7 +1201,7 @@ const App = () => {
     }, [currentUser]);
 
     useEffect(() => {
-        if (restoreScrollYRef.current === null || isLoading || isClientLoading) return;
+        if (restoreScrollYRef.current === null || isClientLoading) return;
 
         const scrollY = restoreScrollYRef.current;
         restoreScrollYRef.current = null;
@@ -1321,49 +1217,37 @@ const App = () => {
             window.cancelAnimationFrame(firstFrame);
             if (timeoutId) window.clearTimeout(timeoutId);
         };
-    }, [currentUser, activeTab, viewingClient?.id, showWeightHistory, isLoading, isClientLoading, currentData]);
+    }, [currentUser, activeTab, viewingClient?.id, showWeightHistory, isClientLoading, currentData]);
 
-    const handleAddClient = useCallback(async (u) => {
+    const runUserAction = useCallback(async (task, { applyList = false, successMessage, successType, errorFallback }) => {
         try {
-            usersFetchGenerationRef.current += 1;
-            const result = await api.createUser({...u, role:'athlete'});
+            if (applyList) usersFetchGenerationRef.current += 1;
+            const result = await task();
             if (result.authError) {
                 setShowReauthPrompt(true);
                 return;
             }
-            if (result.data) applyUsersList(result.data);
+            if (applyList && result.data) applyUsersList(result.data);
+            if (successMessage) toast(successMessage, successType);
         } catch (e) {
-            toast(e.message || 'Kunne ikke opprette utøveren', 'error');
+            toast(e.message || errorFallback, 'error');
         }
     }, [toast, applyUsersList]);
 
-    const handleDeleteClient = useCallback(async (id) => {
-        try {
-            usersFetchGenerationRef.current += 1;
-            const result = await api.deleteUser(id);
-            if (result.authError) {
-                setShowReauthPrompt(true);
-                return;
-            }
-            if (result.data) applyUsersList(result.data);
-            toast('Utøver slettet');
-        } catch (e) {
-            toast(e.message || 'Kunne ikke slette utøveren', 'error');
-        }
-    }, [toast, applyUsersList]);
+    const handleAddClient = useCallback((u) => runUserAction(
+        () => api.createUser({ ...u, role: 'athlete' }),
+        { applyList: true, errorFallback: 'Kunne ikke opprette utøveren' }
+    ), [runUserAction]);
 
-    const handleResetPassword = useCallback(async (id, newPassword) => {
-        try {
-            const result = await api.resetPassword(id, newPassword);
-            if (result.authError) {
-                setShowReauthPrompt(true);
-                return;
-            }
-            toast('Passord tilbakestilt', 'success');
-        } catch (e) {
-            toast(e.message || 'Kunne ikke tilbakestille passordet', 'error');
-        }
-    }, [toast]);
+    const handleDeleteClient = useCallback((id) => runUserAction(
+        () => api.deleteUser(id),
+        { applyList: true, successMessage: 'Utøver slettet', errorFallback: 'Kunne ikke slette utøveren' }
+    ), [runUserAction]);
+
+    const handleResetPassword = useCallback((id, newPassword) => runUserAction(
+        () => api.resetPassword(id, newPassword),
+        { successMessage: 'Passord tilbakestilt', successType: 'success', errorFallback: 'Kunne ikke tilbakestille passordet' }
+    ), [runUserAction]);
 
     const handleArchiveClient = useCallback(async (id, archive) => {
         const previousUsers = allUsersRef.current;
@@ -1486,17 +1370,18 @@ const App = () => {
     // Swipe og pull-to-refresh hooks MÅ være før alle returns
     const currentTabIndex = TAB_ORDER.indexOf(activeTab);
 
-    const handleSwipeLeft = useCallback(() => {
-        if (currentTabIndex < TAB_ORDER.length - 1 && !showWeightHistory) {
-            haptic('tap');
-            setSwipeDirection('left');
-            setSwipeEdge(null);
-            setActiveTab(TAB_ORDER[currentTabIndex + 1]);
-            window.scrollTo({ top: 0, behavior: 'auto' });
-            return true;
-        }
-        return false;
+    const stepTab = useCallback((delta, direction) => {
+        const nextIndex = currentTabIndex + delta;
+        if (nextIndex < 0 || nextIndex >= TAB_ORDER.length || showWeightHistory) return false;
+        haptic('tap');
+        setSwipeDirection(direction);
+        setSwipeEdge(null);
+        setActiveTab(TAB_ORDER[nextIndex]);
+        window.scrollTo({ top: 0, behavior: 'auto' });
+        return true;
     }, [currentTabIndex, showWeightHistory]);
+
+    const handleSwipeLeft = useCallback(() => stepTab(1, 'left'), [stepTab]);
 
     const goHistoryDashboard = useCallback(() => setActiveTab('dashboard'), []);
 
@@ -1520,14 +1405,7 @@ const App = () => {
     ]);
 
     const handleSwipeRight = useCallback(() => {
-        if (currentTabIndex > 0 && !showWeightHistory) {
-            haptic('tap');
-            setSwipeDirection('right');
-            setSwipeEdge(null);
-            setActiveTab(TAB_ORDER[currentTabIndex - 1]);
-            window.scrollTo({ top: 0, behavior: 'auto' });
-            return true;
-        }
+        if (stepTab(-1, 'right')) return true;
         if (currentTabIndex === 0 || showWeightHistory) {
             const back = getBackAction();
             if (typeof back === 'function') {
@@ -1537,7 +1415,7 @@ const App = () => {
             }
         }
         return false;
-    }, [currentTabIndex, showWeightHistory, getBackAction]);
+    }, [stepTab, currentTabIndex, showWeightHistory, getBackAction]);
 
     const handleEdgeSwipe = useCallback((direction) => {
         if (swipeEdgeTimeoutRef.current) {
@@ -1580,18 +1458,6 @@ const App = () => {
             }
         }
     }, [viewingClient, currentUser?.role, applyAthleteData]);
-
-    if (isLoading) {
-        return (
-            <div className="min-h-screen flex flex-col items-center justify-center bg-surface-50">
-                <div className="w-20 h-20 mb-5 animate-pulse">
-                    <img src={APP_ICON} alt="JNM Coaching logo" className="w-full h-full" />
-                </div>
-                <CircleNotch className="animate-spin text-ink-muted mb-4" size={32} />
-                <p className="text-ink-muted font-medium">Laster…</p>
-            </div>
-        );
-    }
 
     if (!currentUser) return <LoginScreen onLogin={handleLogin} />;
 
@@ -1695,7 +1561,6 @@ const App = () => {
                 <main className="app-content app-content-wide">
                     <ViewErrorBoundary><Suspense fallback={<ViewSkeleton />}>
                         <CoachDashboard
-                            user={currentUser}
                             allUsers={allUsers}
                             isLoading={isUsersLoading}
                             newAthleteRequest={newAthleteRequest}
@@ -1781,8 +1646,8 @@ const App = () => {
                                 onAddGalleryImage={handleAddGalleryImage}
                                 onDeleteGalleryImage={handleDeleteGalleryImage}
                             /> :
-                            activeTab === 'diet' ? <NamedPlansSection type="diet" content={currentData.dietPlan} onSave={handleSaveDietPlan} isReadOnly={!isCoach || Boolean(viewingClient?.is_archived)} isArchived={Boolean(isCoach && viewingClient?.is_archived)} /> :
-                            activeTab === 'workout' ? <NamedPlansSection type="workout" content={currentData.workoutPlan} onSave={handleSaveWorkoutPlan} isReadOnly={!isCoach || Boolean(viewingClient?.is_archived)} isArchived={Boolean(isCoach && viewingClient?.is_archived)} /> :
+                            activeTab === 'diet' ? <NamedPlansSection key="diet" type="diet" content={currentData.dietPlan} onSave={handleSaveDietPlan} isReadOnly={!isCoach || Boolean(viewingClient?.is_archived)} isArchived={Boolean(isCoach && viewingClient?.is_archived)} /> :
+                            activeTab === 'workout' ? <NamedPlansSection key="workout" type="workout" content={currentData.workoutPlan} onSave={handleSaveWorkoutPlan} isReadOnly={!isCoach || Boolean(viewingClient?.is_archived)} isArchived={Boolean(isCoach && viewingClient?.is_archived)} /> :
                             <CheckInView canDownloadImages={isCoach} checkins={currentData.checkins || []} onNewCheckin={handleNewCheckin} onDelete={handleDeleteCheckin} onUpdate={handleUpdateCheckin} canEdit={Boolean(viewingClient) && !isClientPreview} isReadOnly={isCoach} isPreview={isClientPreview} canDelete={Boolean(viewingClient) && !isClientPreview} stepGoal={currentData.stepGoal} draftKey={viewingClient?.id || currentUser?.id || 'default'} uploadUserId={viewingClient?.id} startDate={currentData.startDate} totalWeeks={currentData.totalWeeks} />}
                         </div>
                         </Suspense>
@@ -1790,7 +1655,7 @@ const App = () => {
                 )}
             </main>
             </div>
-            <InstallPrompt engaged={!isLoading && !isClientLoading} />
+            <InstallPrompt engaged={!isClientLoading} />
         </RefreshFrame>
     );
 };
