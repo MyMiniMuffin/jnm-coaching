@@ -1,4 +1,5 @@
 import React, { useState, useCallback, useEffect, useRef } from 'react';
+import { Check } from '@phosphor-icons/react';
 
 // --- Toast Notification System ---
 const ToastContext = React.createContext();
@@ -35,7 +36,7 @@ export const ToastProvider = ({ children }) => {
                                 t.type === 'error' ? 'bg-error text-white' : 'bg-ink text-white'
                             }`}
                         >
-                            {t.type === 'success' && '✓ '}{t.message}
+                            {t.type === 'success' && <Check size={16} className="mr-1 inline-block align-text-bottom" aria-hidden="true" />}{t.message}
                         </div>
                     ))}
                 </div>
