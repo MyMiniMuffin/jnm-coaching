@@ -90,15 +90,6 @@ export const cache = {
     }
 };
 
-// --- DEBOUNCE UTILITY ---
-export const debounce = (fn, delay) => {
-    let timeoutId;
-    return (...args) => {
-        clearTimeout(timeoutId);
-        timeoutId = setTimeout(() => fn(...args), delay);
-    };
-};
-
 export const getAuthHeaders = () => {
     const token = getToken();
     const headers = {
@@ -323,11 +314,6 @@ export const api = {
             method: 'POST',
             body: { subscription },
             errorMessage: 'Kunne ikke lagre push-abonnement'
-        }),
-    deletePushSubscription: (endpoint) => request('/.netlify/functions/push-subscriptions', {
-            method: 'DELETE',
-            body: { endpoint },
-            errorMessage: 'Kunne ikke slette push-abonnement'
         }),
     login: async (username, password, newPassword) => {
         const result = await request('/.netlify/functions/auth', {

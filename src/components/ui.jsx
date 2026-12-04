@@ -1,5 +1,4 @@
 import React from 'react';
-import { CaretDown } from '@phosphor-icons/react';
 import { haptic } from '../lib/haptic';
 
 // Press: fast ease in while held, spring back on release.
@@ -260,35 +259,3 @@ export const ToggleGroup = React.memo(({ options, value, onChange, className = '
         })}
     </div>
 ));
-
-let selectFieldCounter = 0;
-export const SelectField = React.memo(({
-    label,
-    value,
-    onChange,
-    options,
-    id: providedId,
-    displayLabels = {},
-    className = '',
-    selectClassName = '',
-    ...props
-}) => {
-    const [autoId] = React.useState(() => providedId || `select-field-${++selectFieldCounter}`);
-    return (
-        <div className={`min-w-0 ${className}`}>
-            {label && <label htmlFor={autoId} className="block text-sm font-medium text-ink-muted mb-2">{label}</label>}
-            <div className="relative">
-                <select
-                    id={autoId}
-                    value={value}
-                    onChange={onChange}
-                    className={`min-w-0 w-full p-3.5 pr-10 bg-surface-50 border border-surface-200 rounded-xl appearance-none focus:ring-2 focus:ring-accent focus:border-accent outline-none font-medium cursor-pointer ${selectClassName}`}
-                    {...props}
-                >
-                    {options.map(opt => <option key={opt} value={opt}>{displayLabels[opt] || opt}</option>)}
-                </select>
-                <CaretDown className="absolute right-3 top-1/2 -translate-y-1/2 text-ink-muted pointer-events-none" size={18} />
-            </div>
-        </div>
-    );
-});

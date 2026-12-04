@@ -161,7 +161,7 @@ Bruk `Card` for en selvstendig innholdsgruppe eller interaktiv enhet. Ikke bruk 
 
 ### Skjemafelt
 
-Bruk `TextField`, `TextArea`, `SelectField`, `InputLabel`, `ToggleGroup` og `SegmentedControl` der de passer. Ikke lag egne `<input>`-stiler; unntaket er den kompakte strukturerte planeditoren.
+Bruk `TextField`, `TextArea`, `InputLabel`, `ToggleGroup` og `SegmentedControl` der de passer. Ikke lag egne `<input>`-stiler; unntaket er den kompakte strukturerte planeditoren.
 
 - Etikett står over feltet.
 - Standard feltbakgrunn er `surface-50`.

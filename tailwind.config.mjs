@@ -1,4 +1,3 @@
-import typography from '@tailwindcss/typography';
 import plugin from 'tailwindcss/plugin';
 import { DUO_MIN_WIDTH_PX } from './src/lib/duoBreakpoint.js';
 
@@ -101,22 +100,9 @@ export default {
           to: { opacity: '0', transform: 'translateY(4px) scale(0.96)', filter: 'blur(4px)' },
         },
       },
-      typography: (theme) => ({
-        DEFAULT: {
-          css: {
-            color: theme('colors.ink.DEFAULT'),
-            a: { color: theme('colors.ink.DEFAULT'), textDecoration: 'underline' },
-            h1: { fontFamily: theme('fontFamily.display').join(', '), fontWeight: '400' },
-            h2: { fontFamily: theme('fontFamily.display').join(', '), fontWeight: '400' },
-            h3: { fontFamily: theme('fontFamily.display').join(', '), fontWeight: '400' },
-            strong: { fontWeight: '600' },
-          },
-        },
-      }),
     },
   },
   plugins: [
-    typography,
     // Density utilities for wide sidebar, and for Duo rail only when width ≥ 700.
     // Closed Duo (390) stays phone density so cards are not squeezed. Specificity
     // beats sm:/md: when both match. Use `duo-lg:` for ≥1024 overrides

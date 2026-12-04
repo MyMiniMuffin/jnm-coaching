@@ -47,8 +47,6 @@ export const setAppBadgeCount = async (count) => {
     }
 };
 
-export const clearAppBadge = () => setAppBadgeCount(0);
-
 export const unreadCheckinTotal = (users) => {
     if (!Array.isArray(users)) return 0;
     return users

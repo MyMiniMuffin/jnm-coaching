@@ -29,9 +29,9 @@ SOFTWARE.
 
 ## distortion-waves by Jakub Antalik
 
-The wave transition in `src/vendor/distortion-waves/` is the unmodified source of
+The wave transition in `src/vendor/distortion-waves/` is adapted from
 `distortion-waves` 0.1.0 from <https://github.com/Jakubantalik/Libraries.dev>
-(<https://libraries.dev/waves>).
+(<https://libraries.dev/waves>), trimmed to color-wave reveal without DOM capture.
 
 MIT License
 

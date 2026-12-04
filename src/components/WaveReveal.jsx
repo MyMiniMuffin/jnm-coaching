@@ -52,6 +52,15 @@ const WaveReveal = ({
     const sourceRef = useRef(source);
     sourceRef.current = source;
 
+    const baseOptions = () => ({
+        source: sourceRef.current,
+        palette: JNM_WAVE_PALETTE,
+        waveStyle: JNM_WAVE_STYLE,
+        capture: false,
+        prewarm: false,
+        reducedMotion: 'system',
+    });
+
     useEffect(() => { preloadWaveController(); }, []);
 
     useEffect(() => {
@@ -62,16 +71,7 @@ const WaveReveal = ({
             if (cancelled || !WaveController || !rootRef.current) return;
             try {
                 made = new WaveController(rootRef.current, contentLayerRef.current, revealedLayerRef.current);
-                made.update({
-                    revealed: false,
-                    source: sourceRef.current,
-                    palette: JNM_WAVE_PALETTE,
-                    waveStyle: JNM_WAVE_STYLE,
-                    capture: false,
-                    prewarm: false,
-                    live: true,
-                    reducedMotion: 'system',
-                });
+                made.update({ ...baseOptions(), revealed: false });
                 controllerRef.current = made;
                 made.prepare().catch(() => {});
             } catch (error) {
@@ -138,14 +138,8 @@ const WaveReveal = ({
         }
         try {
             controller.update({
+                ...baseOptions(),
                 revealed: true,
-                source: sourceRef.current,
-                palette: JNM_WAVE_PALETTE,
-                waveStyle: JNM_WAVE_STYLE,
-                capture: false,
-                prewarm: false,
-                live: true,
-                reducedMotion: 'system',
                 onFinish: (isRevealed) => { if (isRevealed) finish(); },
             });
         } catch (error) {

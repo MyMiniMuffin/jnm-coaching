@@ -17,9 +17,10 @@ const resolveImageFilename = (image, index) => {
     return buildImageFilename({ suffix: index + 1 });
 };
 
-// Stil-konstanter — opprettes én gang, ikke på hver render
 const WRAPPER_STYLE = { width: "100%", height: "100%" };
 const CONTENT_STYLE = { width: "100%", height: "100%", display: "flex", alignItems: "center", justifyContent: "center" };
+const TOP_BTN_CLASS = 'text-white/75 hover:text-white min-h-[44px] min-w-[44px] p-2 rounded-full bg-white/10 hover:bg-white/20 backdrop-blur-md ring-1 ring-white/10 transition-colors active:bg-white/25';
+const NAV_BTN_CLASS = 'absolute top-1/2 -translate-y-1/2 min-h-[48px] min-w-[48px] p-3 rounded-full bg-white/10 hover:bg-white/20 text-white backdrop-blur-md ring-1 ring-white/10 transition-[background-color,color,transform] active:scale-[0.98] z-[110]';
 
 const ZoomDetail = ({ url }) => {
     const [ready, setReady] = useState(false);
@@ -202,7 +203,7 @@ const ImageModal = React.memo(({ images, initialIndex, onClose, canDownload = fa
                     onClick={handleDownload}
                     disabled={downloading}
                     aria-label="Last ned bilde"
-                    className="text-white/75 hover:text-white min-h-[44px] min-w-[44px] p-2 rounded-full bg-white/10 hover:bg-white/20 backdrop-blur-md ring-1 ring-white/10 transition-colors active:bg-white/25 disabled:opacity-60"
+                    className={`${TOP_BTN_CLASS} disabled:opacity-60`}
                 >
                     {downloading ? <CircleNotch size={22} className="animate-spin" /> : <DownloadSimple size={22} />}
                 </button>}
@@ -210,7 +211,7 @@ const ImageModal = React.memo(({ images, initialIndex, onClose, canDownload = fa
                     type="button"
                     onClick={onClose}
                     aria-label="Lukk bildevisning"
-                    className="text-white/75 hover:text-white min-h-[44px] min-w-[44px] p-2 rounded-full bg-white/10 hover:bg-white/20 backdrop-blur-md ring-1 ring-white/10 transition-colors active:bg-white/25"
+                    className={TOP_BTN_CLASS}
                 >
                     <X size={24} />
                 </button>
@@ -248,21 +249,21 @@ const ImageModal = React.memo(({ images, initialIndex, onClose, canDownload = fa
                         contentStyle={CONTENT_STYLE}
                     >
                         {loading && !loadError && (
-                            <img
-                                src={getFullSizeImage(currentImageUrl, 400)}
-                                alt=""
-                                aria-hidden="true"
-                                className="absolute inset-0 h-full w-full object-contain opacity-60"
-                                decoding="async"
-                            />
-                        )}
-                        {loading && !loadError && (
-                            <div className="absolute inset-0 flex flex-col items-center justify-center gap-3" aria-hidden="true">
-                                <div className="rounded-full bg-black/50 p-4 flex items-center justify-center">
-                                    <CircleNotch className="text-white/70 animate-spin" size={32} />
+                            <>
+                                <img
+                                    src={getFullSizeImage(currentImageUrl, 400)}
+                                    alt=""
+                                    aria-hidden="true"
+                                    className="absolute inset-0 h-full w-full object-contain opacity-60"
+                                    decoding="async"
+                                />
+                                <div className="absolute inset-0 flex flex-col items-center justify-center gap-3" aria-hidden="true">
+                                    <div className="rounded-full bg-black/50 p-4 flex items-center justify-center">
+                                        <CircleNotch className="text-white/70 animate-spin" size={32} />
+                                    </div>
+                                    <p className="text-white/50 text-xs">Laster bilde…</p>
                                 </div>
-                                <p className="text-white/50 text-xs">Laster bilde…</p>
-                            </div>
+                            </>
                         )}
                         <img
                             ref={imageRef}
@@ -306,7 +307,7 @@ const ImageModal = React.memo(({ images, initialIndex, onClose, canDownload = fa
                         type="button"
                         onClick={handlePrev}
                         aria-label="Vis forrige bilde"
-                        className="absolute top-1/2 -translate-y-1/2 min-h-[48px] min-w-[48px] p-3 rounded-full bg-white/10 hover:bg-white/20 text-white backdrop-blur-md ring-1 ring-white/10 transition-[background-color,color,transform] active:scale-[0.98] z-[110]"
+                        className={NAV_BTN_CLASS}
                         style={{ left: 'calc(env(safe-area-inset-left, 0px) + 0.75rem)' }}
                     >
                         <CaretLeft size={26} />
@@ -317,7 +318,7 @@ const ImageModal = React.memo(({ images, initialIndex, onClose, canDownload = fa
                         type="button"
                         onClick={handleNext}
                         aria-label="Vis neste bilde"
-                        className="absolute top-1/2 -translate-y-1/2 min-h-[48px] min-w-[48px] p-3 rounded-full bg-white/10 hover:bg-white/20 text-white backdrop-blur-md ring-1 ring-white/10 transition-[background-color,color,transform] active:scale-[0.98] z-[110]"
+                        className={NAV_BTN_CLASS}
                         style={{ right: 'calc(env(safe-area-inset-right, 0px) + 0.75rem)' }}
                     >
                         <CaretRight size={26} />

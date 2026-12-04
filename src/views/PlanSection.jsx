@@ -115,7 +115,7 @@ const AutoGrowTextarea = ({ value, onChange, ...props }) => {
     );
 };
 
-const PlanSection = React.memo(({ type, content, onSave, isReadOnly, isArchived = false, planTitle, onEditingChange, heading = null, panelProps = null, headerActions = null, headerExtra = null }) => {
+const PlanSection = React.memo(({ type, content, onSave, isReadOnly, planTitle, onEditingChange, heading = null, panelProps = null, headerActions = null, headerExtra = null }) => {
     const confirmDialog = useConfirm();
     const [isEditing, setIsEditing] = useState(false);
     const [isSaving, setIsSaving] = useState(false);
@@ -429,11 +429,6 @@ const PlanSection = React.memo(({ type, content, onSave, isReadOnly, isArchived 
 
     return (
         <div className={`space-y-5 stagger-children ${isEditing && !isReadOnly ? 'pb-52 duo:pb-24' : 'pb-32 duo:pb-8'}`}>
-            {isArchived && (
-                <p role="status" className="rounded-xl border border-surface-200 bg-surface-100 px-4 py-3 text-sm text-ink-muted">
-                    Utøveren er arkivert. Gjenopprett utøveren fra utøverlisten før du endrer planen.
-                </p>
-            )}
             <Card>
                 <div className="flex flex-wrap justify-between items-center gap-3 rounded-t-xl p-4 sm:p-5 border-b border-surface-100 bg-white">
                     <div className="flex min-w-0 flex-1 items-center gap-3">
@@ -567,7 +562,7 @@ const PlanSection = React.memo(({ type, content, onSave, isReadOnly, isArchived 
 
                                     <div>
                                         {type === 'workout' && section.items.length > 0 && (
-                                            <div className="hidden sm:grid grid-cols-[minmax(0,1fr)_3.75rem_5rem_2.5rem] gap-2 rounded-lg bg-surface-50 px-3 py-2 sm:grid-cols-[minmax(0,1fr)_4.5rem_6.5rem_2.5rem]">
+                                            <div className="hidden sm:grid gap-2 rounded-lg bg-surface-50 px-3 py-2 sm:grid-cols-[minmax(0,1fr)_4.5rem_6.5rem_2.5rem]">
                                                 <span className="section-label">Øvelse</span>
                                                 <span className="section-label text-center">Sett</span>
                                                 <span className="section-label text-center">Reps</span>
