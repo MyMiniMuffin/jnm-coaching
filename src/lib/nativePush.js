@@ -1,6 +1,6 @@
 import { PushNotifications } from '@capacitor/push-notifications';
-import { isNativeApp } from './platform';
-import { extractPushHint } from './pushHints';
+import { isNativeApp } from './platform.js';
+import { extractPushHint } from './pushHints.js';
 
 export const APNS_ENDPOINT_PREFIX = 'apns:';
 
@@ -86,12 +86,19 @@ export const clearNativeDeliveredNotifications = async () => {
     }
 };
 
-/** Hint ({ clientId, clientName }) fra leverte coach-varsler i Notification Center. Kun native. */
-export const getDeliveredCoachHints = async () => {
-    if (!isNativeApp()) return [];
-    try {
+const getDeliveredNotifications = async () => {
+    if (isNativeApp()) {
         const delivered = await PushNotifications.getDeliveredNotifications();
-        return (delivered?.notifications || []).map(extractPushHint).filter(Boolean);
+        return delivered.notifications;
+    }
+    const registration = await globalThis.navigator?.serviceWorker?.getRegistration();
+    return registration?.getNotifications?.() ?? [];
+};
+
+export const getDeliveredCoachHints = async () => {
+    try {
+        const delivered = await getDeliveredNotifications();
+        return delivered.map(extractPushHint).filter(Boolean);
     } catch (error) {
         console.warn('[Push] Kunne ikke lese leverte varsler:', error);
         return [];
@@ -99,15 +106,19 @@ export const getDeliveredCoachHints = async () => {
 };
 
 /** Fjern leverte varsler for én utøver (uten å nullstille hele badge-tallet). */
-export const removeNativeNotificationsForClient = async (clientId) => {
-    if (!isNativeApp() || clientId == null) return;
+export const removeDeliveredNotificationsForClient = async (clientId) => {
+    if (clientId == null) return;
     try {
-        const delivered = await PushNotifications.getDeliveredNotifications();
-        const matching = (delivered?.notifications || []).filter(
+        const delivered = await getDeliveredNotifications();
+        const matching = delivered.filter(
             (notification) => String(notification?.data?.clientId) === String(clientId)
         );
         if (!matching.length) return;
-        await PushNotifications.removeDeliveredNotifications({ notifications: matching });
+        if (isNativeApp()) {
+            await PushNotifications.removeDeliveredNotifications({ notifications: matching });
+        } else {
+            matching.forEach(notification => notification.close());
+        }
     } catch (error) {
         console.warn('[Push] Kunne ikke fjerne varsler for utøver:', error);
     }

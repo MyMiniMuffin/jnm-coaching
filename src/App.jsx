@@ -10,11 +10,10 @@ import { getNotificationPermission, prefetchViews, supportsPushNotifications, su
 import { isNativeApp } from './lib/platform';
 import {
     checkNativeNotificationPermission,
-    clearNativeDeliveredNotifications,
     getDeliveredCoachHints,
     registerNativePush,
     registerNativePushListeners,
-    removeNativeNotificationsForClient,
+    removeDeliveredNotificationsForClient,
     requestNativeNotificationPermission,
     toApnsEndpoint
 } from './lib/nativePush';
@@ -334,7 +333,7 @@ const App = () => {
     const pendingPushClientRef = useRef(null);
     const viewingClientRef = useRef(null);
     const PENDING_PUSH_MAX_AGE_MS = 15000;
-    const serverUsersCountRef = useRef(0);
+    const readDeliveredHintsRef = useRef(null);
 
     const ensureCoachPushSubscription = useCallback(async () => {
         if (isNativeApp()) {
@@ -408,7 +407,7 @@ const App = () => {
         }
 
         try {
-            await ensureCoachPushSubscription();
+            if (!isNativeApp() || notificationPermission === 'granted') await ensureCoachPushSubscription();
             toast('Pushvarsler er aktivert');
         } catch (error) {
             console.error('[Push] Kunne ikke aktivere pushvarsler:', error);
@@ -510,11 +509,9 @@ const App = () => {
     }, [currentUser]);
 
     useEffect(() => {
-        if (currentUser?.role !== 'coach') {
-            setAppBadgeCount(0);
-            return;
-        }
-        setAppBadgeCount(unreadCheckinTotal(allUsers));
+        if (currentUser?.role !== 'coach') return;
+        const unread = unreadCheckinTotal(allUsers);
+        if (unread > 0) setAppBadgeCount(unread);
     }, [currentUser?.role, allUsers]);
 
     useEffect(() => {
@@ -538,8 +535,12 @@ const App = () => {
                     return;
                 }
                 if (result.data) {
-                    applyUsersList(result.data, { notify });
-                    serverUsersCountRef.current += 1;
+                    const fresh = !result.fromCache && !result.networkError;
+                    if (fresh) {
+                        readDeliveredHintsRef.current = null;
+                        if (unreadCheckinTotal(result.data) === 0) setAppBadgeCount(0);
+                    }
+                    if (fresh || !allUsersRef.current.length) applyUsersList(result.data, { notify });
 
                     // Push-trykk på utøver som ikke fantes i cachen: listen har fylt inn resten
                     // via merge av viewingClient. Finnes utøveren fortsatt ikke, dropp stille.
@@ -579,13 +580,16 @@ const App = () => {
 
         refreshUsersRef.current = refreshUsers;
 
-        // Leverte varsler markerer utøvere umiddelbart. Hoppes over hvis serveren rakk å svare først.
-        const applyDeliveredHints = async () => {
-            if (!isNativeApp()) return;
-            const serverCount = serverUsersCountRef.current;
-            const hints = await getDeliveredCoachHints();
-            if (isCancelled || serverCount !== serverUsersCountRef.current) return;
-            applyPushHints(hints);
+        const applyDeliveredHints = () => {
+            const generation = usersFetchGenerationRef.current;
+            const read = async () => {
+                const hints = await getDeliveredCoachHints();
+                if (readDeliveredHintsRef.current === read && generation === usersFetchGenerationRef.current) {
+                    applyPushHints(hints);
+                }
+            };
+            readDeliveredHintsRef.current = read;
+            void read();
         };
 
         // Ikke poll i bakgrunnen; visibilitychange henter ferske data ved retur.
@@ -609,13 +613,14 @@ const App = () => {
         return () => {
             isCancelled = true;
             refreshUsersRef.current = null;
+            readDeliveredHintsRef.current = null;
             window.clearInterval(intervalId);
             document.removeEventListener('visibilitychange', handleVisibilityRefresh);
         };
-    }, [currentUser?.role, applyUsersList, applyPushHints]);
+    }, [currentUser?.role, currentUser?.id, applyUsersList, applyPushHints]);
 
     useEffect(() => {
-        if (currentUser?.role !== 'coach' || notificationPermission !== 'granted') {
+        if (isNativeApp() || currentUser?.role !== 'coach' || notificationPermission !== 'granted') {
             return undefined;
         }
 
@@ -947,7 +952,8 @@ const App = () => {
         ));
         // Hold poll-snapshot i sync, ellers mistes varsel hvis N nye rapporter kommer før neste poll.
         coachUnreadSnapshotRef.current.set(client.id, 0);
-        removeNativeNotificationsForClient(client.id);
+        readDeliveredHintsRef.current = null;
+        removeDeliveredNotificationsForClient(client.id);
 
         const restoreUnread = () => {
             setAllUsers(prev => prev.map(u => u.id === client.id ? { ...u, unreadCheckins: previousUnread } : u));
@@ -964,7 +970,6 @@ const App = () => {
             const syncedTotal = Number(result.data?.unreadTotal);
             if (Number.isFinite(syncedTotal)) {
                 setAppBadgeCount(syncedTotal);
-                if (syncedTotal === 0) clearNativeDeliveredNotifications();
             }
         }).catch(e => {
             console.error('Kunne ikke markere innsjekk som lest:', e);
@@ -1057,6 +1062,8 @@ const App = () => {
 
         registerNativePushListeners({
             onRegistration: async (deviceToken) => {
+                if (cancelled) return;
+                void readDeliveredHintsRef.current?.();
                 try {
                     await saveNativePushToken(deviceToken);
                 } catch (error) {
@@ -1089,13 +1096,16 @@ const App = () => {
                 return;
             }
             removeListeners = cleanup;
+            if (notificationPermission === 'granted') {
+                registerNativePush().catch(error => console.error('[Push] Kunne ikke registrere iOS-varsler:', error));
+            }
         });
 
         return () => {
             cancelled = true;
             removeListeners();
         };
-    }, [currentUser?.role, currentUser?.id, saveNativePushToken, toast, applyPushHints, openClientFromHint]);
+    }, [currentUser?.role, currentUser?.id, notificationPermission, saveNativePushToken, toast, applyPushHints, openClientFromHint]);
 
     useEffect(() => {
         if (!currentUser || hasRestoredUiStateRef.current) return;
