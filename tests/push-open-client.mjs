@@ -132,3 +132,95 @@ test('the client-view header back button is icon-only and returns to the athlete
     await page.getByText('Ada Lovelace').first().waitFor({ state: 'visible' });
     await context.close();
 });
+
+test('opening the app icon shows a delivered report before the users response and reconciles a fresh zero', async () => {
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    const athlete = { id: 7, name: 'Ada Lovelace', username: 'ada', role: 'athlete', unreadCheckins: 0 };
+    let releaseUsers;
+    const usersGate = new Promise(resolve => { releaseUsers = resolve; });
+
+    try {
+        await page.addInitScript(({ session, athlete }) => {
+            localStorage.setItem('jnm_session', session);
+            localStorage.setItem('jnm_cache_users-list', JSON.stringify({ timestamp: Date.now(), data: [athlete] }));
+            const notifications = [{
+                data: { clientId: athlete.id, clientName: athlete.name },
+                close: () => { notifications.length = 0; },
+            }];
+            const registration = { getNotifications: async () => [...notifications] };
+            Object.defineProperties(navigator.serviceWorker, {
+                ready: { value: Promise.resolve(registration) },
+                getRegistration: { value: async () => registration },
+            });
+        }, { session: COACH_SESSION(), athlete });
+        await page.route('**/.netlify/functions/**', async route => {
+            if (new URL(route.request().url()).pathname.endsWith('/users')) {
+                await usersGate;
+                return json(route, [{ ...athlete, name: 'Ada Byron' }]);
+            }
+            return json(route, {});
+        });
+
+        await page.goto(base);
+        await page.getByRole('button', { name: /Ada Lovelace.*1 ny ukesrapport/ }).waitFor({ timeout: 5000 });
+        releaseUsers();
+        await page.getByRole('button', { name: /Ada Byron.*Ingen ukesrapporter ennå/ }).waitFor({ timeout: 5000 });
+    } finally {
+        releaseUsers();
+        await context.close();
+    }
+});
+
+test('iOS cold start shows delivered reports after registration while the users request is pending', async (t) => {
+    const context = await browser.newContext();
+    t.after(() => context.close());
+    const page = await context.newPage();
+    const athlete = { id: 7, name: 'Ada Lovelace', role: 'athlete', unreadCheckins: 0 };
+    await page.addInitScript(({ session, athlete }) => {
+        localStorage.setItem('jnm_session', session);
+        localStorage.setItem('jnm_cache_users-list', JSON.stringify({ timestamp: Date.now(), data: [athlete] }));
+    }, { session: COACH_SESSION(), athlete });
+    await page.route('**/src/lib/platform.js*', route => route.fulfill({
+        contentType: 'application/javascript',
+        body: 'export const isNativeApp = () => true; export const apiFetch = fetch.bind(window);',
+    }));
+    await page.route('**/@capacitor_push-notifications.js*', route => route.fulfill({
+        contentType: 'application/javascript',
+        body: `
+            const listeners = new Map();
+            let registered = false;
+            let notifications = [{ data: { clientId: 7 } }];
+            export const PushNotifications = {
+                async checkPermissions() { return { receive: 'granted' }; },
+                async addListener(name, handler) {
+                    listeners.set(name, handler);
+                    return { remove() { if (listeners.get(name) === handler) listeners.delete(name); } };
+                },
+                async register() {
+                    registered = true;
+                    listeners.get('registration')?.({ value: 'test-device' });
+                },
+                async getDeliveredNotifications() {
+                    if (!registered) throw new Error('registration required');
+                    return { notifications };
+                },
+                async removeAllDeliveredNotifications() { notifications = []; },
+            };
+        `,
+    }));
+    let release;
+    const usersReady = new Promise(resolve => { release = resolve; });
+    t.after(release);
+    await page.route('**/.netlify/functions/**', async route => {
+        if (new URL(route.request().url()).pathname.endsWith('/users')) {
+            await usersReady;
+            return json(route, [{ ...athlete, unreadCheckins: 2 }]);
+        }
+        return json(route, {});
+    });
+    await page.goto(base);
+    await page.getByText('1 ny ukesrapport', { exact: true }).waitFor({ timeout: 6000 });
+    release();
+    await page.getByText('2 nye ukesrapporter', { exact: true }).waitFor();
+});
