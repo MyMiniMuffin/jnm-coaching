@@ -2,6 +2,7 @@ const { neon } = require('@neondatabase/serverless');
 const { requireOwnership, rejectStaleSession } = require('./auth-middleware');
 const { parseJsonBody } = require('./http-utils');
 const {
+  runPushWithTimeout,
   sendCoachPushNotifications: deliverCoachPushNotifications,
   syncCoachAppBadge: deliverCoachBadgeSync
 } = require('./push-delivery');
@@ -41,23 +42,6 @@ const getUnreadCounts = async (userId) => {
       AND COALESCE(u.is_archived, false) = false
   `;
   return { count: result[0]?.count ?? 0, total: result[0]?.total ?? 0 };
-};
-
-const PUSH_TIMEOUT_MS = 3500;
-
-// Push og badge er best effort: de skal aldri forsinke eller velte et svar som allerede er lagret.
-const runBounded = async (task) => {
-  let timer;
-  try {
-    await Promise.race([
-      Promise.resolve().then(task),
-      new Promise((resolve) => { timer = setTimeout(resolve, PUSH_TIMEOUT_MS); })
-    ]);
-  } catch (error) {
-    console.error('Push/badge-synk feilet:', error);
-  } finally {
-    clearTimeout(timer);
-  }
 };
 
 const IDEMPOTENCY_KEY_PATTERN = /^[A-Za-z0-9_-]{8,100}$/;
@@ -558,7 +542,7 @@ exports.handler = async (event) => {
           };
         }
 
-        await runBounded(async () => {
+        await runPushWithTimeout(async () => {
           // Målbrukeren er en aktiv utøver (sjekket over), så egne uleste rapporter er med i totalen.
           const counts = await getUnreadCounts(userId);
           const unreadCount = counts.count || 1;
@@ -645,7 +629,7 @@ exports.handler = async (event) => {
 
         // En rettet rapport blir ulest igjen; coach får varsel og badge-tall bare når den var lest.
         if (isAthlete && wasRead) {
-          await runBounded(async () => {
+          await runPushWithTimeout(async () => {
             const counts = await getUnreadCounts(userId);
             const unreadCount = counts.count || 1;
             await sendCoachPushNotifications({
@@ -684,7 +668,7 @@ exports.handler = async (event) => {
 
         // Sletting av en ulest rapport endrer uleste-totalen, så badgen må synkes.
         if (!deleted[0].is_read) {
-          await runBounded(async () => syncCoachAppBadge(await countUnreadCheckinsTotal()));
+          await runPushWithTimeout(async () => syncCoachAppBadge(await countUnreadCheckinsTotal()));
         }
       }
 
@@ -705,7 +689,7 @@ exports.handler = async (event) => {
         `;
         const unreadTotal = await countUnreadCheckinsTotal();
         // Synk iOS/web badge etter lesing — ellers blir den røde prikken hengende.
-        await runBounded(() => syncCoachAppBadge(unreadTotal));
+        await runPushWithTimeout(() => syncCoachAppBadge(unreadTotal));
         return {
           statusCode: 200,
           headers: { 'Content-Type': 'application/json' },
