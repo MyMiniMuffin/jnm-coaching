@@ -1,4 +1,19 @@
 const APNS_ENDPOINT_PREFIX = 'apns:';
+const PUSH_TIMEOUT_MS = 3500;
+
+const runPushWithTimeout = async (task) => {
+  let timer;
+  try {
+    await Promise.race([
+      Promise.resolve().then(task),
+      new Promise((resolve) => { timer = setTimeout(resolve, PUSH_TIMEOUT_MS); })
+    ]);
+  } catch (error) {
+    console.error('Push/badge-synk feilet:', error);
+  } finally {
+    clearTimeout(timer);
+  }
+};
 
 const normalizeWebSubscription = (subscription = {}) => {
   const endpoint = typeof subscription.endpoint === 'string' ? subscription.endpoint.trim() : '';
@@ -179,7 +194,7 @@ const sendApnsNotifications = async (sql, subscriptions, payload) => {
     note.pushType = 'alert';
     note.priority = 10;
     note.expiry = Math.floor(Date.now() / 1000) + 3600;
-    note.badge = payload.unreadTotal;
+    if (payload.unreadTotal !== undefined) note.badge = payload.unreadTotal;
     note.sound = 'default';
     note.alert = {
       title: payload.title,
@@ -192,7 +207,7 @@ const sendApnsNotifications = async (sql, subscriptions, payload) => {
       tag: payload.tag,
       unreadTotal: payload.unreadTotal
     };
-    note.threadId = payload.tag;
+    if (payload.tag) note.threadId = payload.tag;
 
     try {
       const result = await provider.send(note, deviceToken);
@@ -211,15 +226,22 @@ const sendApnsNotifications = async (sql, subscriptions, payload) => {
   }));
 };
 
+const selectActiveCoachSubscriptions = (sql) => sql`
+  SELECT ps.endpoint, ps.p256dh, ps.auth, ps.platform
+  FROM push_subscriptions ps
+  INNER JOIN users u ON u.id = ps.user_id
+  WHERE u.role = 'coach' AND COALESCE(u.is_archived, false) = false
+`;
+
+const sendCoachApnsAlert = (sql, payload) => runPushWithTimeout(async () => {
+  const subscriptions = await selectActiveCoachSubscriptions(sql);
+  const iosSubscriptions = subscriptions.filter((row) => row.platform === 'ios');
+  await sendApnsNotifications(sql, iosSubscriptions, payload);
+});
+
 const sendCoachPushNotifications = async (sql, { athleteId, athleteName, unreadCount, unreadTotal }) => {
   try {
-    const subscriptions = await sql`
-      SELECT ps.endpoint, ps.p256dh, ps.auth, ps.platform
-      FROM push_subscriptions ps
-      INNER JOIN users u ON u.id = ps.user_id
-      WHERE u.role = 'coach' AND COALESCE(u.is_archived, false) = false
-    `;
-
+    const subscriptions = await selectActiveCoachSubscriptions(sql);
     if (!subscriptions.length) return;
 
     const payload = buildCoachPushPayload({ athleteId, athleteName, unreadCount, unreadTotal });
@@ -308,13 +330,7 @@ const sendApnsBadgeSync = async (sql, subscriptions, unreadTotal) => {
 
 const syncCoachAppBadge = async (sql, unreadTotal) => {
   try {
-    const subscriptions = await sql`
-      SELECT ps.endpoint, ps.p256dh, ps.auth, ps.platform
-      FROM push_subscriptions ps
-      INNER JOIN users u ON u.id = ps.user_id
-      WHERE u.role = 'coach' AND COALESCE(u.is_archived, false) = false
-    `;
-
+    const subscriptions = await selectActiveCoachSubscriptions(sql);
     if (!subscriptions.length) return;
 
     const webSubscriptions = subscriptions.filter((row) => (row.platform || 'web') !== 'ios');
@@ -336,6 +352,8 @@ module.exports = {
   buildCoachBadgeSyncPayload,
   extractApnsDeviceToken,
   getWebPushClient,
+  runPushWithTimeout,
+  sendCoachApnsAlert,
   sendCoachPushNotifications,
   syncCoachAppBadge
 };
