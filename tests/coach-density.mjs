@@ -137,7 +137,7 @@ test('push status moved out of the dashboard into the coach-only account menu', 
     assert.match(account, /onClick=\{onEnableNotifications\}/);
     assert.match(account, /<BellRinging size=\{16\}[^>]*aria-hidden="true"/);
     assert.match(header, /<AccountMenu user=\{isClientPreview \? null : user\} onLogout=\{isClientPreview \? undefined : onLogout\} notificationPermission=\{notificationPermission\} onEnableNotifications=\{onEnableNotifications\}/);
-    assert.match(app, /onEnableNotifications=\{requestCoachPushNotifications\}/);
+    assert.match(app, /onEnableNotifications=\{requestPushNotifications\}/);
     assert.match(app, /Systemvarsler er blokkert i nettleseren/);
 });
 

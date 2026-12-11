@@ -21,7 +21,7 @@ const ACCOUNT_TABS = [
 ];
 
 // onLogout: «Logg ut» lives here (one tap from the gear) so the header row never crowds at 320px / closed Duo.
-export default function AccountMenu({ user, onLogout, notificationPermission = 'unsupported', onEnableNotifications, iconOnly = false }) {
+export default function AccountMenu({ user, onLogout, notificationPermission = 'unsupported', onEnableNotifications, isPushEnabled = false, pushBusy = false, onToggleNotifications, iconOnly = false }) {
     const [open, setOpen] = useState(false);
     const [tab, setTab] = useState('support');
     const [deleting, setDeleting] = useState(false);
@@ -115,6 +115,43 @@ export default function AccountMenu({ user, onLogout, notificationPermission = '
                                     <Button variant="secondary" size="sm" onClick={onEnableNotifications}>Slå på</Button>
                                 )}
                             </div>
+                        </section>}
+                        {user?.role === 'athlete' && !user?.is_archived && <section className="mt-6 border-t border-surface-200 pt-5" aria-labelledby="push-status-title">
+                            <h3 id="push-status-title" className="font-semibold text-ink">Varsler</h3>
+                            <p className="mt-1 text-sm text-ink-muted">Få beskjed når coachen oppdaterer planen din.</p>
+                            {notificationPermission === 'denied' ? (
+                                <div className="mt-3 space-y-1 text-sm text-ink-muted" role="status">
+                                    <p className="flex items-center gap-2 font-medium text-ink">
+                                        <BellRinging size={16} className="shrink-0" aria-hidden="true" />
+                                        <span>Varsler blokkert</span>
+                                    </p>
+                                    <p>Tillat varsler for JNM Coaching i innstillingene på telefonen.</p>
+                                </div>
+                            ) : notificationPermission === 'unsupported' ? (
+                                <p className="mt-3 flex items-center gap-2 text-sm text-ink-muted" role="status">
+                                    <BellRinging size={16} className="shrink-0" aria-hidden="true" />
+                                    <span>Varsler ikke støttet</span>
+                                </p>
+                            ) : (
+                                <div className="mt-3 flex items-center justify-between gap-3">
+                                    <span id="athlete-push-switch-label" className="text-sm font-medium text-ink" role="status">
+                                        {isPushEnabled ? 'Varsler er på' : 'Varsler er av'}
+                                    </span>
+                                    <button
+                                        type="button"
+                                        role="switch"
+                                        aria-checked={isPushEnabled}
+                                        aria-labelledby="athlete-push-switch-label"
+                                        disabled={pushBusy}
+                                        onClick={() => onToggleNotifications?.(!isPushEnabled)}
+                                        className="relative inline-flex min-h-11 min-w-11 shrink-0 touch-manipulation select-none items-center justify-center rounded-full px-1 transition-transform duration-100 ease-out active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:opacity-50"
+                                    >
+                                        <span className={`flex h-7 w-12 items-center rounded-full p-0.5 transition-colors duration-200 ${isPushEnabled ? 'bg-ink' : 'bg-surface-300'}`}>
+                                            <span className={`h-6 w-6 rounded-full bg-white shadow-sm transition-transform duration-200 ${isPushEnabled ? 'translate-x-5' : 'translate-x-0'}`} />
+                                        </span>
+                                    </button>
+                                </div>
+                            )}
                         </section>}
                         {user && <section className="mt-6 border-t border-surface-200 pt-5">
                             <h3 className="font-semibold text-ink">Slett konto og personopplysninger</h3>

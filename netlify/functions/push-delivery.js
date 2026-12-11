@@ -51,6 +51,21 @@ const normalizeIosSubscription = (subscription = {}) => {
   };
 };
 
+const normalizeEndpoint = (rawEndpoint) => {
+  const endpoint = typeof rawEndpoint === 'string' ? rawEndpoint.trim() : '';
+  if (!endpoint) return null;
+
+  if (endpoint.startsWith(APNS_ENDPOINT_PREFIX)) {
+    const deviceToken = endpoint.slice(APNS_ENDPOINT_PREFIX.length).trim().replace(/\s+/g, '');
+    if (!deviceToken || deviceToken.length < 32) {
+      return null;
+    }
+    return `${APNS_ENDPOINT_PREFIX}${deviceToken}`;
+  }
+
+  return endpoint;
+};
+
 const normalizeSubscription = (subscription = {}, platformHint) => {
   const platform = typeof platformHint === 'string'
     ? platformHint.trim().toLowerCase()
@@ -152,6 +167,8 @@ const sendWebPushNotifications = async (sql, subscriptions, payload) => {
     body: payload.body,
     url: payload.url,
     tag: payload.tag,
+    kind: payload.kind,
+    tab: payload.tab,
     clientId: payload.clientId,
     clientName: payload.clientName,
     icon: payload.icon,
@@ -178,8 +195,7 @@ const sendWebPushNotifications = async (sql, subscriptions, payload) => {
   }));
 };
 
-const sendApnsNotifications = async (sql, subscriptions, payload) => {
-  const provider = getApnProvider();
+const sendApnsNotifications = async (sql, subscriptions, payload, { provider = getApnProvider() } = {}) => {
   if (!provider || !subscriptions.length) return;
 
   const apn = require('@parse/node-apn');
@@ -201,13 +217,16 @@ const sendApnsNotifications = async (sql, subscriptions, payload) => {
       body: payload.body
     };
     note.payload = {
-      clientId: payload.clientId,
-      clientName: payload.clientName,
+      ...(payload.kind !== undefined ? { kind: payload.kind } : {}),
+      ...(payload.tab !== undefined ? { tab: payload.tab } : {}),
+      ...(payload.clientId !== undefined ? { clientId: payload.clientId } : {}),
+      ...(payload.clientName !== undefined ? { clientName: payload.clientName } : {}),
       url: payload.url,
       tag: payload.tag,
-      unreadTotal: payload.unreadTotal
+      ...(payload.unreadTotal !== undefined ? { unreadTotal: payload.unreadTotal } : {})
     };
     if (payload.tag) note.threadId = payload.tag;
+    if (payload.kind === 'plan-update' && payload.tag) note.collapseId = payload.tag;
 
     try {
       const result = await provider.send(note, deviceToken);
@@ -347,13 +366,16 @@ const syncCoachAppBadge = async (sql, unreadTotal) => {
 
 module.exports = {
   APNS_ENDPOINT_PREFIX,
+  normalizeEndpoint,
   normalizeSubscription,
   buildCoachPushPayload,
   buildCoachBadgeSyncPayload,
   extractApnsDeviceToken,
   getWebPushClient,
   runPushWithTimeout,
+  sendApnsNotifications,
   sendCoachApnsAlert,
   sendCoachPushNotifications,
+  sendWebPushNotifications,
   syncCoachAppBadge
 };

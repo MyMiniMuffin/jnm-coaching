@@ -9,8 +9,10 @@ const {
   buildCoachPushPayload,
   extractApnsDeviceToken,
   getWebPushClient,
-  normalizeSubscription
+  normalizeSubscription,
+  sendApnsNotifications
 } = require('../netlify/functions/push-delivery');
+const { buildPlanPushPayload } = require('../netlify/functions/plan-push');
 
 test('normalizeSubscription accepts web PushManager payloads', () => {
   const normalized = normalizeSubscription({
@@ -171,4 +173,54 @@ test('getWebPushClient returns null when keys are absent', () => {
   withWebPushEnv({}, () => {
     assert.equal(getWebPushClient(), null);
   });
+});
+
+test('sendApnsNotifications sets collapseId to plan tag for plan pushes and leaves coach notes without collapseId', async () => {
+  const sent = [];
+  const fakeProvider = {
+    send: async (note, deviceToken) => {
+      sent.push({ note, deviceToken });
+      return { sent: [{ device: deviceToken }], failed: [] };
+    }
+  };
+  const fakeSql = async () => [];
+  const token = 'e'.repeat(64);
+  const subs = [{ endpoint: `${APNS_ENDPOINT_PREFIX}${token}`, platform: 'ios' }];
+
+  const dietPayload = buildPlanPushPayload('diet', true);
+  await sendApnsNotifications(fakeSql, subs, dietPayload, { provider: fakeProvider });
+
+  const workoutPayload = buildPlanPushPayload('workout', false);
+  await sendApnsNotifications(fakeSql, subs, workoutPayload, { provider: fakeProvider });
+
+  const coachPayload = buildCoachPushPayload({
+    athleteId: 42,
+    athleteName: 'Ada',
+    unreadCount: 1,
+    unreadTotal: 3
+  });
+  await sendApnsNotifications(fakeSql, subs, coachPayload, { provider: fakeProvider });
+
+  assert.equal(sent.length, 3);
+
+  const [dietSent, workoutSent, coachSent] = sent;
+  assert.equal(dietSent.deviceToken, token);
+  assert.equal(dietSent.note.collapseId, 'plan-diet');
+  assert.equal(dietSent.note.headers()['apns-collapse-id'], 'plan-diet');
+  assert.equal(dietSent.note.aps['thread-id'], 'plan-diet');
+  assert.equal(dietSent.note.aps.badge, undefined);
+  assert.equal(dietSent.note.payload.kind, 'plan-update');
+  assert.equal(dietSent.note.payload.tab, 'diet');
+  assert.equal('clientId' in dietSent.note.payload, false);
+
+  assert.equal(workoutSent.note.collapseId, 'plan-workout');
+  assert.equal(workoutSent.note.headers()['apns-collapse-id'], 'plan-workout');
+  assert.equal(workoutSent.note.aps['thread-id'], 'plan-workout');
+
+  assert.equal(coachSent.note.collapseId, undefined);
+  assert.equal('apns-collapse-id' in coachSent.note.headers(), false);
+  assert.equal(coachSent.note.aps['thread-id'], 'coach-checkin-42');
+  assert.equal(coachSent.note.aps.badge, 3);
+  assert.equal(coachSent.note.payload.clientId, 42);
+  assert.equal(coachSent.note.payload.clientName, 'Ada');
 });

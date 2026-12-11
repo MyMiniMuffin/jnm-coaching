@@ -151,7 +151,7 @@ const FullscreenCompareModal = React.memo(({ before, after, daysDiff, weightDiff
 const createInitialUploadForm = () => ({ label: '', date: todayLocalISODate(), weight: '' });
 
 // GalleryView - samler alle bilder fra checkins for lett sammenligning
-const GalleryView = React.memo(({ checkins = [], galleryImages = [], isCoach = false, uploadUserId, onAddGalleryImage, onDeleteGalleryImage }) => {
+const GalleryView = React.memo(({ checkins = [], galleryImages = [], isCoach = false, uploadUserId, onAddGalleryImage, onDeleteGalleryImage, onOpenCheckin }) => {
     const toast = useToast();
     const confirmDialog = useConfirm();
     const [lightbox, setLightbox] = useState({ isOpen: false, images: [], index: 0 });
@@ -579,10 +579,14 @@ const GalleryView = React.memo(({ checkins = [], galleryImages = [], isCoach = f
                 <EmptyState
                     icon={Camera}
                     title="Ingen bilder ennå"
-                    description="Vises etter første ukesrapport."
+                    description={isCoach ? 'Vises etter første ukesrapport.' : 'Bilder du legger ved ukesrapporten havner her.'}
                     action={isCoach && onAddGalleryImage ? (
                         <Button variant="primary" size="md" onClick={() => setShowUploadModal(true)}>
                             <Plus size={18} /> Last opp startbilde
+                        </Button>
+                    ) : !isCoach && onOpenCheckin ? (
+                        <Button variant="primary" size="md" className="whitespace-nowrap" onClick={onOpenCheckin}>
+                            Gå til Rapport
                         </Button>
                     ) : null}
                 />

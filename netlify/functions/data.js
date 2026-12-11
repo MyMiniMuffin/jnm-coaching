@@ -6,6 +6,7 @@ const {
   sendCoachPushNotifications: deliverCoachPushNotifications,
   syncCoachAppBadge: deliverCoachBadgeSync
 } = require('./push-delivery');
+const { enqueuePlanPush, isStoredPlanEmpty } = require('./plan-push');
 
 // Sjekk at database-URL er satt
 if (!process.env.NETLIFY_DATABASE_URL) {
@@ -255,6 +256,7 @@ exports.handler = async (event) => {
           dietPlan: user.diet_plan || '',
           workoutPlan: user.workout_plan || '',
           stepGoal: user.step_goal || 10000,
+          stepGoalSet: user.step_goal != null,
           totalWeeks: user.total_weeks || 12,
           startDate: user.start_date,
           isPaused: user.is_paused || false,
@@ -438,17 +440,52 @@ exports.handler = async (event) => {
             const hasWorkout = updates.workout_plan !== undefined;
             const hasStepGoal = updates.step_goal !== undefined;
             const hasTotalWeeks = updates.total_weeks !== undefined;
-            await sql`
+            const updatedRows = await sql`
+              WITH prev AS (
+                SELECT id, diet_plan, workout_plan
+                FROM users
+                WHERE id = ${userId}
+                FOR UPDATE
+              )
               UPDATE users SET
-                diet_plan = CASE WHEN ${hasDiet} THEN ${hasDiet ? updates.diet_plan : null} ELSE diet_plan END,
-                workout_plan = CASE WHEN ${hasWorkout} THEN ${hasWorkout ? updates.workout_plan : null} ELSE workout_plan END,
+                diet_plan = CASE WHEN ${hasDiet} THEN ${hasDiet ? updates.diet_plan : null} ELSE users.diet_plan END,
+                workout_plan = CASE WHEN ${hasWorkout} THEN ${hasWorkout ? updates.workout_plan : null} ELSE users.workout_plan END,
                 step_goal = CASE WHEN ${hasStepGoal} THEN ${hasStepGoal ? updates.step_goal : null} ELSE step_goal END,
                 total_weeks = CASE WHEN ${hasTotalWeeks} THEN ${hasTotalWeeks ? updates.total_weeks : null} ELSE total_weeks END,
                 start_date = CASE WHEN ${hasStartDate} THEN ${hasStartDate ? updates.start_date : null} ELSE start_date END,
                 is_paused = CASE WHEN ${hasStartDate} THEN false ELSE is_paused END,
                 paused_at = CASE WHEN ${hasStartDate} THEN NULL ELSE paused_at END
-              WHERE id = ${userId}
+              FROM prev
+              WHERE users.id = prev.id
+              RETURNING
+                prev.diet_plan AS "prevDietPlan",
+                prev.workout_plan AS "prevWorkoutPlan",
+                (prev.diet_plan IS DISTINCT FROM users.diet_plan) AS "dietChanged",
+                (prev.workout_plan IS DISTINCT FROM users.workout_plan) AS "workoutChanged"
             `;
+            const updatedRow = updatedRows[0];
+            if (hasDiet && updatedRow?.dietChanged) {
+              const prevEmpty = isStoredPlanEmpty(updatedRow.prevDietPlan, 'diet');
+              const nextEmpty = isStoredPlanEmpty(updates.diet_plan, 'diet');
+              if (!(prevEmpty && nextEmpty)) {
+                await enqueuePlanPush(sql, {
+                  userId,
+                  planType: 'diet',
+                  wasEmpty: prevEmpty && !nextEmpty
+                });
+              }
+            }
+            if (hasWorkout && updatedRow?.workoutChanged) {
+              const prevEmpty = isStoredPlanEmpty(updatedRow.prevWorkoutPlan, 'workout');
+              const nextEmpty = isStoredPlanEmpty(updates.workout_plan, 'workout');
+              if (!(prevEmpty && nextEmpty)) {
+                await enqueuePlanPush(sql, {
+                  userId,
+                  planType: 'workout',
+                  wasEmpty: prevEmpty && !nextEmpty
+                });
+              }
+            }
           }
         }
       }

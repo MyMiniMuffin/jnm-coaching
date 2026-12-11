@@ -6,7 +6,7 @@ import FormSubmissions from './FormSubmissions';
 import { APP_ICON } from '../lib/config';
 
 // coachHome: inbox (Postkasse) and «Ny utøver» live here, only on the coach's athlete list.
-const Header = React.memo(({ user, viewingClient, onLogout, onClearClient, isOffline = false, isClientPreview = false, onToggleClientPreview, previewDisabled = false, hideClientBack = false, hideLogo = false, coachHome = false, onNewAthlete, notificationPermission, onEnableNotifications }) => (
+const Header = React.memo(({ user, viewingClient, onLogout, onClearClient, isOffline = false, isClientPreview = false, onToggleClientPreview, previewDisabled = false, hideClientBack = false, hideLogo = false, coachHome = false, onNewAthlete, notificationPermission, isPushEnabled, pushBusy, onEnableNotifications, onToggleNotifications }) => (
     <header className="app-header sticky top-0 z-40 border-b border-surface-200/80 bg-surface-50">
         <div className="app-header-top-inset" aria-hidden="true" />
         {isOffline && (
@@ -50,7 +50,7 @@ const Header = React.memo(({ user, viewingClient, onLogout, onClearClient, isOff
                         <span className="hidden text-sm font-medium duo:inline">Vis som utøver</span>
                     </IconButton>
                 )}
-                <AccountMenu user={isClientPreview ? null : user} onLogout={isClientPreview ? undefined : onLogout} notificationPermission={notificationPermission} onEnableNotifications={onEnableNotifications} iconOnly />
+                <AccountMenu user={isClientPreview ? null : user} onLogout={isClientPreview ? undefined : onLogout} notificationPermission={notificationPermission} onEnableNotifications={onEnableNotifications} isPushEnabled={isPushEnabled} pushBusy={pushBusy} onToggleNotifications={onToggleNotifications} iconOnly />
             </div>
         ) : (
             <div className="header-inner flex flex-nowrap items-center justify-between gap-2 py-3 duo:py-3.5 duo-lg:py-4">
@@ -72,7 +72,7 @@ const Header = React.memo(({ user, viewingClient, onLogout, onClearClient, isOff
                             </button>
                         </>
                     )}
-                    <AccountMenu user={isClientPreview ? null : user} onLogout={isClientPreview ? undefined : onLogout} notificationPermission={notificationPermission} onEnableNotifications={onEnableNotifications} iconOnly />
+                    <AccountMenu user={isClientPreview ? null : user} onLogout={isClientPreview ? undefined : onLogout} notificationPermission={notificationPermission} onEnableNotifications={onEnableNotifications} isPushEnabled={isPushEnabled} pushBusy={pushBusy} onToggleNotifications={onToggleNotifications} iconOnly />
                 </div>
             </div>
         )}

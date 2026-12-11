@@ -115,7 +115,7 @@ const AutoGrowTextarea = ({ value, onChange, ...props }) => {
     );
 };
 
-const PlanSection = React.memo(({ type, content, onSave, isReadOnly, planTitle, onEditingChange, heading = null, panelProps = null, headerActions = null, headerExtra = null }) => {
+const PlanSection = React.memo(({ type, content, onSave, isReadOnly, isArchived = false, canEnableNotifications = false, pushBusy = false, onEnableNotifications, planTitle, onEditingChange, heading = null, panelProps = null, headerActions = null, headerExtra = null }) => {
     const confirmDialog = useConfirm();
     const [isEditing, setIsEditing] = useState(false);
     const [isSaving, setIsSaving] = useState(false);
@@ -522,17 +522,33 @@ const PlanSection = React.memo(({ type, content, onSave, isReadOnly, planTitle, 
 
                 <div className="p-4 sm:p-5" {...panelProps}>
                     {displayPlan.sections.length === 0 ? (
-                        <EmptyState
-                            icon={ListChecks}
-                            title="Ingen plan ennå"
-                            description={isReadOnly ? 'Planen vises her når coachen har lagt den inn.' : 'Start med et forslag, eller bygg planen fra bunnen.'}
-                            action={isEditing && !isReadOnly ? (
+                        (() => {
+                            const isAthleteEmpty = isReadOnly && !isArchived;
+                            const emptyTitle = isAthleteEmpty
+                                ? (type === 'diet' ? 'Matplanen kommer' : 'Treningsplanen kommer')
+                                : 'Ingen plan ennå';
+                            const emptyDescription = isAthleteEmpty
+                                ? 'Coachen lager den til deg. Du får et varsel når den er klar.'
+                                : (isReadOnly ? 'Planen vises her når coachen har lagt den inn.' : 'Start med et forslag, eller bygg planen fra bunnen.');
+                            const emptyAction = isEditing && !isReadOnly ? (
                                 <div className="flex flex-wrap justify-center gap-2">
                                     <Button variant="secondary" onClick={insertTemplate}><FileText size={17} /> Bruk forslag</Button>
                                     <Button onClick={addSection}><Plus size={17} /> {type === 'diet' ? 'Nytt måltid' : 'Ny seksjon'}</Button>
                                 </div>
-                            ) : null}
-                        />
+                            ) : isAthleteEmpty && canEnableNotifications && onEnableNotifications ? (
+                                <Button variant="primary" size="md" className="whitespace-nowrap" disabled={pushBusy} onClick={onEnableNotifications}>
+                                    Slå på varsler
+                                </Button>
+                            ) : null;
+                            return (
+                                <EmptyState
+                                    icon={ListChecks}
+                                    title={emptyTitle}
+                                    description={emptyDescription}
+                                    action={emptyAction}
+                                />
+                            );
+                        })()
                     ) : isEditing && !isReadOnly ? (
                         <div className="space-y-8">
                             {displayPlan.sections.map((section, sectionIndex) => (

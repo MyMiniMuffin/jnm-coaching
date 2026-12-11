@@ -330,10 +330,39 @@ const server = http.createServer(async (req, res) => {
     }
 });
 
+let planPushTimer = null;
+const startPlanPushScheduler = () => {
+    if (!process.env.NETLIFY_DATABASE_URL || process.env.NODE_ENV === 'test' || process.env.NODE_TEST_CONTEXT) {
+        return;
+    }
+    const { getSql } = require('./coach-api/db.js');
+    const { flushDuePlanPushes } = require('./netlify/functions/plan-push.js');
+    let flushing = false;
+    planPushTimer = setInterval(async () => {
+        if (flushing) return;
+        flushing = true;
+        try {
+            await flushDuePlanPushes(getSql());
+        } catch (error) {
+            console.error('Plan-push flush feilet:', error?.message || error);
+        } finally {
+            flushing = false;
+        }
+    }, 30_000);
+    planPushTimer.unref();
+};
+
 server.listen(PORT, () => {
     console.log(`JNM Coaching listening on :${PORT}`);
+    startPlanPushScheduler();
 });
 
-const shutdown = () => server.close(() => process.exit(0));
+const shutdown = () => {
+    if (planPushTimer) {
+        clearInterval(planPushTimer);
+        planPushTimer = null;
+    }
+    server.close(() => process.exit(0));
+};
 process.on('SIGTERM', shutdown);
 process.on('SIGINT', shutdown);

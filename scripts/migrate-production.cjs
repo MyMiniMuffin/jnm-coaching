@@ -90,8 +90,16 @@ async function main() {
   `;
   if (passwordChangedColumn.length !== 1) throw new Error('Users password_changed_at verification failed');
   console.log('Database migrations 014/015/016: applied and verified.');
+  await sql.query(readFileSync(join(__dirname, '../migrations/017_plan_push_queue.sql'), 'utf8'));
+  const planPushColumns = await sql`
+    SELECT column_name FROM information_schema.columns
+    WHERE table_schema = 'public' AND table_name = 'plan_push_queue'
+      AND column_name IN ('user_id', 'plan_type', 'pending_since', 'due_at', 'is_new', 'last_sent_at')
+  `;
+  if (planPushColumns.length !== 6) throw new Error('Plan push queue table verification failed');
+  console.log('Database migration 017: applied and verified.');
 }
 main().catch((error) => {
-  console.error('Database migration failed; deployment stopped. Check database configuration and migrations 003–016. SQLSTATE:', error.code || 'unknown');
+  console.error('Database migration failed; deployment stopped. Check database configuration and migrations 003–017. SQLSTATE:', error.code || 'unknown');
   process.exitCode = 1;
 });
