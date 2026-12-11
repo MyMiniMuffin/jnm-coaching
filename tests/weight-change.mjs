@@ -81,3 +81,10 @@ test('both DashboardView and WeightProgressView import the shared weightChange h
     assert.doesNotMatch(dashboard, /newestRelevantWeight/);
     assert.doesNotMatch(weightView, /parseFloat\(last\.weight\)\s*-\s*parseFloat\(first\.weight\)/);
 });
+
+test('uses the saved profile start weight from the first report when the round has no baseline', () => {
+    const checkins = [{ periodId: 2, weight: 81.5 }];
+    assert.equal(computeTotalWeightChange(checkins, null, '83'), -1.5);
+    assert.equal(computeTotalWeightChange(checkins, { id: 2 }, '80'), 1.5);
+    assert.equal(computeTotalWeightChange(checkins, { id: 2, startingWeight: 81.5 }, '80'), 0);
+});

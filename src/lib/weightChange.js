@@ -26,7 +26,7 @@ const compareCheckins = (a, b) => {
     return toTimestamp(a.timestamp) - toTimestamp(b.timestamp);
 };
 
-export const computeTotalWeightChange = (checkins, activePeriod = null) => {
+export const computeTotalWeightChange = (checkins, activePeriod = null, profileStartingWeight = null) => {
     if (!Array.isArray(checkins) || checkins.length === 0) return null;
 
     const hasActivePeriodId = activePeriod?.id !== null && activePeriod?.id !== undefined;
@@ -42,7 +42,7 @@ export const computeTotalWeightChange = (checkins, activePeriod = null) => {
     const oldest = sorted[0];
     const latest = sorted[sorted.length - 1];
     const latestWeight = parseValidWeight(latest.weight);
-    const startWeight = parseValidWeight(activePeriod?.startingWeight);
+    const startWeight = parseValidWeight(activePeriod?.startingWeight) ?? parseValidWeight(profileStartingWeight);
 
     let baseline;
     if (startWeight !== null) {
