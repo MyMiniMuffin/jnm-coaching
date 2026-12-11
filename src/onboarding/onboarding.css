@@ -19,11 +19,11 @@
 
 .onboarding-card {
     border: 1px solid rgba(23, 23, 23, 0.09);
-    border-radius: 1.5rem;
+    border-radius: 1rem;
     background: rgba(255, 255, 255, 0.96);
     padding: 1.25rem;
     padding-bottom: 6rem;
-    box-shadow: 0 24px 70px rgba(23, 23, 23, 0.07);
+    box-shadow: 0 8px 28px rgba(23, 23, 23, 0.045);
 }
 
 /* Bølgens rot er selve kortet. Paddingen ligger i lagene så canvas dekker hele kortet. */
@@ -68,7 +68,7 @@
     width: 100%;
     min-height: 3.25rem;
     border: 1px solid rgba(23, 23, 23, 0.14);
-    border-radius: 0.85rem;
+    border-radius: 0.75rem;
     background: #f7f7f4;
     padding: 0.85rem 0.95rem;
     color: #171717;
@@ -159,7 +159,7 @@
     gap: 0.7rem;
     min-height: 4.5rem;
     border: 1px dashed rgba(23, 23, 23, 0.22);
-    border-radius: 0.85rem;
+    border-radius: 0.75rem;
     background: #fff;
     padding: 0.75rem;
     transition: border-color 150ms ease, background-color 150ms ease;

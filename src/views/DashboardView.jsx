@@ -875,10 +875,31 @@ const DashboardView = React.memo(({
                 </Card>
             )}
 
+            {(!showOnboardingChecklist || hasFirstReport) && (
+                <Card className="flex flex-wrap items-center justify-between gap-4 p-5">
+                    <div className="min-w-0">
+                        <p className="section-label">Denne uken</p>
+                        <p className="mt-1 font-semibold">
+                            {thisWeekReport ? 'Ukesrapport sendt' : isCoach ? 'Ingen ukesrapport ennå' : 'Hvordan har uken gått?'}
+                        </p>
+                        <p className="mt-1 text-sm text-ink-muted">
+                            {thisWeekReport
+                                ? formatDateNO(thisWeekReport.date) + (thisWeekReport.weight ? ` · ${formatWeight(thisWeekReport.weight)} kg` : '')
+                                : isCoach ? 'Når utøveren sender ukesrapporten, vises den her.' : 'Del det som gikk bra og det du vil ha hjelp med.'}
+                        </p>
+                    </div>
+                    {onOpenCheckin && (thisWeekReport || !isCoach) && (
+                        <Button variant={thisWeekReport ? 'secondary' : 'primary'} className="w-full sm:w-auto" onClick={onOpenCheckin}>
+                            {thisWeekReport ? 'Se ukesrapport' : 'Fyll ut ukesrapport'}
+                        </Button>
+                    )}
+                </Card>
+            )}
+
             {/* Stats Grid */}
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-2 gap-3 sm:gap-4">
                 <Card
-                    className="p-5 group"
+                    className="p-4 sm:p-5 group"
                     interactive
                     onClick={onOpenWeightHistory}
                 >
@@ -897,7 +918,7 @@ const DashboardView = React.memo(({
                 </Card>
 
                 <Card
-                    className={`p-5 ${isCoach ? 'group' : 'soft-panel'}`}
+                    className={`p-4 sm:p-5 ${isCoach ? 'group' : 'soft-panel'}`}
                     interactive={isCoach}
                     onClick={isCoach ? handleOpenPlanSettings : undefined}
                 >
@@ -907,7 +928,7 @@ const DashboardView = React.memo(({
                         </div>
                         {isCoach && <CaretRight size={16} className="text-ink-faint" />}
                     </div>
-                    <p className="section-label">Ukentlig skrittmål</p>
+                    <p className="section-label">{isCoach ? 'Ukentlig skrittmål' : 'Skrittmål'}</p>
                     {!isCoach && userData.stepGoalSet === false ? (
                         <p className="text-sm font-medium text-ink-muted mt-2">Settes av coachen</p>
                     ) : (
@@ -922,7 +943,7 @@ const DashboardView = React.memo(({
             {/* Totaloversikt - kun hvis det finnes data */}
             {stats && (
                 <div>
-                    <p className="section-label mx-1 mb-3">Så langt</p>
+                    <p className="section-label mx-1 mb-3">Fremgang så langt</p>
                     <Card className="p-5">
                         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-center mb-5">
                             <div>
@@ -959,40 +980,6 @@ const DashboardView = React.memo(({
                     </Card>
                 </div>
             )}
-
-            <Card className="p-5">
-                <p className="section-label">Denne uken</p>
-                {thisWeekReport ? (
-                    <div className="mt-2 flex items-start justify-between gap-3">
-                        <div className="min-w-0">
-                            <p className="font-semibold">Ukesrapport sendt</p>
-                            <p className="text-sm text-ink-muted mt-1">
-                                {formatDateNO(thisWeekReport.date)}
-                                {thisWeekReport.weight ? ` · ${formatWeight(thisWeekReport.weight)} kg` : ''}
-                            </p>
-                        </div>
-                        {onOpenCheckin && (
-                            <Button variant="secondary" size="sm" onClick={onOpenCheckin}>
-                                Se ukesrapport
-                            </Button>
-                        )}
-                    </div>
-                ) : (
-                    <div className="mt-2">
-                        <p className="font-semibold">{isCoach ? 'Ingen ukesrapport ennå' : 'Ukesrapport mangler'}</p>
-                        <p className="text-sm text-ink-muted mt-1">
-                            {isCoach
-                                ? 'Når utøveren sender ukesrapporten, vises den her.'
-                                : 'Fyll ut ukesrapporten når du er klar.'}
-                        </p>
-                        {onOpenCheckin && !isCoach && (
-                            <Button size="sm" className="mt-4" onClick={onOpenCheckin}>
-                                Fyll ut ukesrapport
-                            </Button>
-                        )}
-                    </div>
-                )}
-            </Card>
         </div>
     );
 });

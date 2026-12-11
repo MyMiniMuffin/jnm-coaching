@@ -260,6 +260,16 @@ const OnboardingForm = () => {
             </p>
 
             <section ref={sectionRef} tabIndex="-1" className="onboarding-step outline-none" aria-labelledby={`step-${currentStep}-title`}>
+                <div className="mb-5">
+                    <div className="mb-2 flex justify-between text-sm text-ink-muted">
+                        <span aria-live="polite">Steg {currentStep + 1} av {stepCount}</span>
+                        {currentStep === 0 && <span className="lg:hidden">Tar 5–8 minutter</span>}
+                    </div>
+                    <div aria-hidden="true" className="h-1 overflow-hidden rounded-full bg-surface-100">
+                        <div className="h-full rounded-full bg-accent transition-[width] duration-base motion-reduce:transition-none"
+                            style={{ width: `${100 * (currentStep + 1) / stepCount}%` }} />
+                    </div>
+                </div>
                 {currentStep === 0 && (
                     <>
                         <div className="onboarding-step-heading">

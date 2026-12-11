@@ -12,6 +12,23 @@ import {
     serializePlanAsPlainText
 } from '../lib/planFormat';
 
+const ExerciseName = ({ text }) => {
+    const value = text.trim();
+    if (!/^https?:\/\/\S+$/i.test(value)) return text;
+    try {
+        new URL(value);
+    } catch {
+        return text;
+    }
+
+    return (
+        <a href={value} target="_blank" rel="noopener noreferrer" title={value}
+            className="inline-flex min-h-11 items-center text-accent underline underline-offset-4">
+            Se øvelse
+        </a>
+    );
+};
+
 const moveInArray = (items, from, to) => {
     if (to < 0 || to >= items.length) return items;
     const next = [...items];
@@ -749,7 +766,9 @@ const PlanSection = React.memo(({ type, content, onSave, isReadOnly, isArchived 
                                                 <ul className="divide-y divide-surface-100">
                                                     {section.items.map(item => (
                                                         <li key={item.key} className="grid min-w-0 grid-cols-[minmax(0,1fr)_3.75rem_5rem] items-center gap-2 px-3 py-2 text-sm leading-5 text-ink/85 sm:grid-cols-[minmax(0,1fr)_4.5rem_6.5rem]">
-                                                            <span className="min-w-0 break-words whitespace-pre-wrap font-medium" data-testid="plan-exercise-name">{item.text}</span>
+                                                            <span className="min-w-0 break-words whitespace-pre-wrap font-medium" data-testid="plan-exercise-name">
+                                                                <ExerciseName text={item.text} />
+                                                            </span>
                                                             <span className="text-center font-semibold tabular-nums text-ink">{item.sets || '—'}</span>
                                                             <span className="min-w-0 break-words text-center font-semibold tabular-nums leading-5 text-ink">{item.reps || '—'}</span>
                                                         </li>
