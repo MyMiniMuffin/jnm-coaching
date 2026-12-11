@@ -8,7 +8,7 @@ import { useToast } from '../components/Toast';
 import { useConfirm } from '../components/ConfirmDialog';
 import { useEscapeKey, useFocusTrap } from '../hooks';
 import { api } from '../lib/api';
-import { formatDateNO, formatWeight, getThumbnail, getFullSizeImage, todayLocalISODate } from '../lib/formatters';
+import { formatDateNO, formatWeight, getFullSizeImage, todayLocalISODate } from '../lib/formatters';
 import { IMAGE_ZOOM_PROPS } from '../lib/zoomConfig';
 import { haptic } from '../lib/haptic';
 import { downloadImagesArchive } from '../lib/downloadImage';
@@ -23,6 +23,42 @@ const TRANSFORM_CONTENT_STYLE = { width: "100%", height: "100%", display: "flex"
 const getImageKey = (img, fallbackIndex) => {
     if (img.isGalleryImage) return `gallery-${img.galleryImageId}`;
     return `checkin-${img.checkinId}-${fallbackIndex}`;
+};
+
+const GalleryTimeline = ({ images, compact = false, children }) => {
+    const groups = [];
+    for (const image of images) {
+        const date = image.date || image.sortDate;
+        const key = todayLocalISODate(date ?? null);
+        let group = groups.at(-1);
+        if (!group || group.key !== key) {
+            group = { key, date, images: [], weights: new Set() };
+            groups.push(group);
+        }
+        group.images.push(image);
+        if (image.weight) group.weights.add(formatWeight(image.weight));
+    }
+
+    return (
+        <div className={compact ? 'space-y-4' : 'space-y-6'}>
+            {groups.map(({ key, date, images, weights }) => (
+                <section key={key || images[0].globalIndex}>
+                    <div className="mb-2 flex items-center gap-3">
+                        <h3 className="text-sm font-semibold text-ink">{formatDateNO(date) || 'Ukjent dato'}</h3>
+                        <div className="h-px flex-1 bg-surface-200" />
+                        {weights.size === 1 && (
+                            <span className="text-xs font-medium tabular-nums text-ink-muted">{[...weights][0]} kg</span>
+                        )}
+                    </div>
+                    <div className={compact
+                        ? 'grid grid-cols-4 sm:grid-cols-5 duo:grid-cols-6 gap-1.5'
+                        : 'grid grid-cols-3 sm:grid-cols-4 duo:grid-cols-5 gap-2 sm:gap-3'}>
+                        {images.map(img => children(img, img.globalIndex, weights.size > 1))}
+                    </div>
+                </section>
+            ))}
+        </div>
+    );
 };
 
 const CompareZoomImage = React.memo(({ image, label }) => (
@@ -98,7 +134,7 @@ const FullscreenCompareModal = React.memo(({ before, after, daysDiff, weightDiff
                 <div className="flex items-center justify-between gap-3 p-3 sm:p-4">
                     <div className="min-w-0 text-white">
                         <p className="text-xs sm:text-sm text-white/60">Sammenligning</p>
-                        <p className="font-medium">{daysDiff ?? 0} dager</p>
+                        <p className="font-medium">{daysDiff ?? 0} {daysDiff === 1 ? 'dag' : 'dager'}</p>
                     </div>
                     <button
                         type="button"
@@ -138,7 +174,7 @@ const FullscreenCompareModal = React.memo(({ before, after, daysDiff, weightDiff
                             onClick={onDownload}
                             className="inline-flex items-center gap-2 py-2 px-3 sm:px-4 rounded-full backdrop-blur-md ring-1 ring-white/10 bg-white/10 text-white text-xs sm:text-sm font-medium hover:bg-white/20"
                         >
-                            <DownloadSimple size={16} /> Last ned begge
+                            <DownloadSimple size={18} /><span className="hidden sm:inline">Last ned</span> begge
                         </button>
                     )}
                 </div>
@@ -168,7 +204,7 @@ const GalleryView = React.memo(({ checkins = [], galleryImages = [], isCoach = f
     const [downloadMode, setDownloadMode] = useState(false);
     const [selectedDownloads, setSelectedDownloads] = useState(() => new Set());
     const [isDownloading, setIsDownloading] = useState(false);
-    const tilePointerRef = React.useRef(null);
+    const pickerRef = React.useRef(null);
     const compareTopRef = React.useRef(null);
 
     // Samle alle bilder med metadata, sortert fra nyeste til eldste
@@ -237,7 +273,7 @@ const GalleryView = React.memo(({ checkins = [], galleryImages = [], isCoach = f
                     url: img,
                     date: checkin.date,
                     timestamp: checkin.timestamp,
-                    sortDate: checkin.timestamp,
+                    sortDate: parseDate(checkin.date) ?? checkin.timestamp,
                     weight: checkin.weight,
                     checkinId: checkin.id,
                     isGalleryImage: false
@@ -247,7 +283,7 @@ const GalleryView = React.memo(({ checkins = [], galleryImages = [], isCoach = f
         
         // Sorter alle bilder etter sortDate, nyeste først, og legg ved global index for senere oppslag
         return images
-            .sort((a, b) => b.sortDate - a.sortDate)
+            .sort((a, b) => b.sortDate - a.sortDate || b.timestamp - a.timestamp)
             .map((img, index) => ({ ...img, globalIndex: index }));
     }, [checkins, galleryImages]);
 
@@ -277,9 +313,8 @@ const GalleryView = React.memo(({ checkins = [], galleryImages = [], isCoach = f
     }, []);
 
     const openLightbox = useCallback((index) => {
-        if (selectingFor) return; // Ikke åpne lightbox når vi velger bilder
         setLightbox({ isOpen: true, images: allImages, index });
-    }, [allImages, selectingFor]);
+    }, [allImages]);
 
     const selectedDownloadImages = allImages.filter(img => selectedDownloads.has(img.url));
     const toggleDownloadMode = () => {
@@ -324,46 +359,25 @@ const GalleryView = React.memo(({ checkins = [], galleryImages = [], isCoach = f
             });
             return;
         }
-        if (selectingFor) {
-            setCompareImages(prev => ({ ...prev, [selectingFor]: img }));
-            setSelectingFor(null);
+        openLightbox(idx);
+    }, [downloadMode, isDownloading, openLightbox]);
+
+    const chooseSide = (side) => {
+        setSelectingFor(side);
+        pickerRef.current?.scrollIntoView({ block: 'start' });
+    };
+
+    const handleCompareImageClick = (img) => {
+        const target = selectingFor || 'after';
+        const other = target === 'before' ? 'after' : 'before';
+        if (compareImages[other]?.url === img.url) {
+            setCompareImages({ before: compareImages.after, after: compareImages.before });
         } else {
-            openLightbox(idx);
+            setCompareImages({ ...compareImages, [target]: img });
         }
-    }, [downloadMode, isDownloading, selectingFor, openLightbox]);
-
-    const handleCompareImageClick = useCallback((img) => {
-        setCompareImages(prev => {
-            const target = selectingFor || (!prev.before ? 'before' : !prev.after ? 'after' : 'after');
-            return { ...prev, [target]: img };
-        });
         setSelectingFor(null);
-    }, [selectingFor]);
-
-    const handleTilePointerDown = useCallback((e, img, idx) => {
-        tilePointerRef.current = {
-            x: e.clientX,
-            y: e.clientY,
-            img,
-            idx
-        };
-    }, []);
-
-    const handleTilePointerUp = useCallback((e) => {
-        const start = tilePointerRef.current;
-        tilePointerRef.current = null;
-        if (!start) return;
-        const deltaX = Math.abs(e.clientX - start.x);
-        const deltaY = Math.abs(e.clientY - start.y);
-        if (deltaX > 12 || deltaY > 12) return;
-        handleImageClick(start.img, start.idx);
-    }, [handleImageClick]);
-
-    const handleTileKeyDown = useCallback((e, img, idx) => {
-        if (e.key !== 'Enter' && e.key !== ' ') return;
-        e.preventDefault();
-        handleImageClick(img, idx);
-    }, [handleImageClick]);
+        compareTopRef.current?.scrollIntoView({ block: 'start' });
+    };
 
     const startCompare = useCallback(() => {
         setDownloadMode(false);
@@ -625,7 +639,7 @@ const GalleryView = React.memo(({ checkins = [], galleryImages = [], isCoach = f
                             {viewMode === 'compare' ? 'Sammenlign' : 'Fremgangsgalleri'}
                         </PageTitle>
                         <p className="text-sm text-ink-muted mt-1">
-                            {viewMode === 'compare' ? 'Velg bilder å sammenligne' : `${allImages.length} bilder`}
+                            {viewMode === 'compare' ? 'Trykk på et bilde for å bytte det' : `${allImages.length} ${allImages.length === 1 ? 'bilde' : 'bilder'}`}
                         </p>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
@@ -646,8 +660,8 @@ const GalleryView = React.memo(({ checkins = [], galleryImages = [], isCoach = f
                                     </Button>
                                 )}
                                 {isCoach && (
-                                    <Button variant={downloadMode ? 'primary' : 'secondary'} size="sm" aria-pressed={downloadMode} onClick={toggleDownloadMode} disabled={isDownloading}>
-                                        <DownloadSimple size={16} /> Last ned
+                                    <Button aria-label="Last ned" title="Last ned" variant={downloadMode ? 'primary' : 'secondary'} size="sm" aria-pressed={downloadMode} onClick={toggleDownloadMode} disabled={isDownloading}>
+                                        <DownloadSimple size={18} /><span className="hidden sm:inline">Last ned</span>
                                     </Button>
                                 )}
                             </>
@@ -657,7 +671,7 @@ const GalleryView = React.memo(({ checkins = [], galleryImages = [], isCoach = f
                 {isCoach && downloadMode && viewMode === 'grid' && (
                     <Card className="flex flex-wrap items-center justify-between gap-3 p-3">
                         <div aria-live="polite">
-                            <p className="text-sm font-medium">{selectedDownloadImages.length} bilder valgt</p>
+                            <p className="text-sm font-medium">{selectedDownloadImages.length} {selectedDownloadImages.length === 1 ? 'bilde' : 'bilder'} valgt</p>
                         </div>
                         <div className="flex flex-wrap items-center gap-2">
                             <Button variant="secondary" size="sm" disabled={isDownloading} onClick={() => setSelectedDownloads(new Set(allImages.map(img => img.url)))}>Velg alle</Button>
@@ -682,14 +696,14 @@ const GalleryView = React.memo(({ checkins = [], galleryImages = [], isCoach = f
                             <button
                                 type="button"
                                 className={`relative block w-full max-w-[33.6vh] duo:max-w-[min(42vh,22rem)] mx-auto aspect-[4/5] rounded-xl overflow-hidden cursor-pointer border-2 transition-[border-color,box-shadow] ${selectingFor === 'before' ? 'border-ink ring-2 ring-ink/20' : 'border-surface-200'}`}
-                                onClick={() => setSelectingFor(selectingFor === 'before' ? null : 'before')}
+                                onClick={() => chooseSide('before')}
                                 aria-pressed={selectingFor === 'before'}
                                 aria-label={compareImages.before ? `Bytt før-bilde, valgt ${formatDateNO(compareImages.before.date)}` : 'Velg før-bilde'}
                             >
                                 {compareImages.before ? (
                                     <>
                                         <img 
-                                            src={getThumbnail(compareImages.before.url)} 
+                                            src={getFullSizeImage(compareImages.before.url, 480)}
                                             className="w-full h-full object-cover"
                                             alt="Før"
                                         />
@@ -722,14 +736,14 @@ const GalleryView = React.memo(({ checkins = [], galleryImages = [], isCoach = f
                             <button
                                 type="button"
                                 className={`relative block w-full max-w-[33.6vh] duo:max-w-[min(42vh,22rem)] mx-auto aspect-[4/5] rounded-xl overflow-hidden cursor-pointer border-2 transition-[border-color,box-shadow] ${selectingFor === 'after' ? 'border-ink ring-2 ring-ink/20' : 'border-surface-200'}`}
-                                onClick={() => setSelectingFor(selectingFor === 'after' ? null : 'after')}
+                                onClick={() => chooseSide('after')}
                                 aria-pressed={selectingFor === 'after'}
                                 aria-label={compareImages.after ? `Bytt etter-bilde, valgt ${formatDateNO(compareImages.after.date)}` : 'Velg etter-bilde'}
                             >
                                 {compareImages.after ? (
                                     <>
                                         <img 
-                                            src={getThumbnail(compareImages.after.url)} 
+                                            src={getFullSizeImage(compareImages.after.url, 480)}
                                             className="w-full h-full object-cover"
                                             alt="Etter"
                                         />
@@ -763,7 +777,7 @@ const GalleryView = React.memo(({ checkins = [], galleryImages = [], isCoach = f
                             <div className="grid grid-cols-2 gap-4 text-center">
                                 <div>
                                     <p className="section-label mb-1">Tidsperiode</p>
-                                    <p className="text-lg font-semibold">{daysDiff} dager</p>
+                                    <p className="text-lg font-semibold">{daysDiff} {daysDiff === 1 ? 'dag' : 'dager'}</p>
                                 </div>
                                 {weightDiff && (
                                     <div>
@@ -800,20 +814,22 @@ const GalleryView = React.memo(({ checkins = [], galleryImages = [], isCoach = f
                         </div>
                     )}
 
-                    {/* Instruksjon eller bildevelger */}
-                    {selectingFor && (
-                        <Card className="p-3 bg-ink text-white">
-                            <p className="text-sm text-center">
-                                Trykk på et bilde nedenfor for å velge {selectingFor === 'before' ? 'før-bilde' : 'etter-bilde'}.
-                            </p>
-                        </Card>
-                    )}
-
-                    {/* Bilderutenett for valg */}
-                    <div>
-                        <p className="section-label mb-3">Velg bilder</p>
-                        <div className="grid grid-cols-4 sm:grid-cols-5 duo:grid-cols-6 gap-1.5">
-                            {visibleImages.map((img, idx) => {
+                    <div ref={pickerRef} className="scroll-mt-5">
+                        <div className="flex gap-1 rounded-xl bg-surface-100 p-1 mb-4">
+                            {['before', 'after'].map(side => (
+                                <button
+                                    type="button"
+                                    key={side}
+                                    aria-pressed={(selectingFor || 'after') === side}
+                                    onClick={() => setSelectingFor(side)}
+                                    className="flex-1 rounded-lg py-3 text-sm font-medium text-ink-muted aria-pressed:bg-white aria-pressed:text-ink aria-pressed:shadow-sm"
+                                >
+                                    {side === 'before' ? 'Bytt før-bilde' : 'Bytt etter-bilde'}
+                                </button>
+                            ))}
+                        </div>
+                        <GalleryTimeline images={visibleImages} compact>
+                            {(img, idx) => {
                                 const isSelected = compareImages.before?.url === img.url || compareImages.after?.url === img.url;
                                 const isBefore = compareImages.before?.url === img.url;
                                 return (
@@ -826,10 +842,10 @@ const GalleryView = React.memo(({ checkins = [], galleryImages = [], isCoach = f
                                         aria-label={`${isSelected ? (isBefore ? 'Valgt som før-bilde' : 'Valgt som etter-bilde') : 'Velg bilde'} fra ${formatDateNO(img.date)}`}
                                     >
                                         <img 
-                                            src={getThumbnail(img.url)} 
+                                            src={getFullSizeImage(img.url, 400)}
                                             loading="lazy"
                                             decoding="async"
-                                            className="w-full h-full object-cover"
+                                            className="w-full h-full object-cover rounded-md"
                                             alt={`Fremgang ${formatDateNO(img.date)}`}
                                         />
                                         {isSelected && (
@@ -839,8 +855,8 @@ const GalleryView = React.memo(({ checkins = [], galleryImages = [], isCoach = f
                                         )}
                                     </button>
                                 );
-                            })}
-                        </div>
+                            }}
+                        </GalleryTimeline>
                         {hasMoreImages && (
                             <Button variant="secondary" size="md" className="w-full mt-3" onClick={handleShowMoreImages}>
                                 Vis flere bilder ({Math.min(IMAGE_BATCH_SIZE, allImages.length - visibleImageCount)})
@@ -853,24 +869,22 @@ const GalleryView = React.memo(({ checkins = [], galleryImages = [], isCoach = f
             {viewMode === 'grid' && (
                 /* Grid-visning - kompakt oversikt */
                 <>
-                    <div className="grid grid-cols-3 sm:grid-cols-4 duo:grid-cols-5 gap-1.5 duo:gap-2">
-                        {visibleImages.map((img, idx) => (
+                    <GalleryTimeline images={visibleImages}>
+                        {(img, idx, showWeight) => (
                             <div 
                                 key={getImageKey(img, idx)}
-                                className="relative aspect-square group"
+                                className="relative aspect-[3/4] group"
                             >
                                 <button
                                     type="button"
-                                    className="absolute inset-0 w-full overflow-hidden rounded-lg text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2"
-                                    onPointerDown={(e) => handleTilePointerDown(e, img, idx)}
-                                    onPointerUp={handleTilePointerUp}
-                                    onKeyDown={(e) => handleTileKeyDown(e, img, idx)}
+                                    className="absolute inset-0 w-full overflow-hidden rounded-xl bg-surface-100 text-left transition-transform active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2"
+                                    onClick={() => handleImageClick(img, idx)}
                                     aria-pressed={downloadMode ? selectedDownloads.has(img.url) : undefined}
                                     aria-disabled={downloadMode && isDownloading ? true : undefined}
                                     aria-label={`${downloadMode ? 'Velg' : 'Vis'} ${img.label || 'fremgangsbilde'} fra ${formatDateNO(img.date)}`}
                                 >
                                     <img
-                                        src={getThumbnail(img.url)}
+                                        src={getFullSizeImage(img.url, 400)}
                                         loading={idx < 12 ? 'eager' : 'lazy'}
                                         decoding="async"
                                         fetchPriority={idx < 6 ? 'high' : 'auto'}
@@ -882,18 +896,15 @@ const GalleryView = React.memo(({ checkins = [], galleryImages = [], isCoach = f
                                             {img.label}
                                         </span>
                                     )}
-                                    <span className="absolute inset-0 bg-gradient-to-t from-ink/70 via-transparent to-transparent rounded-lg">
-                                        <span className="absolute bottom-2 left-2 right-2">
-                                            <span className="block text-white text-xs font-medium">{formatDateNO(img.date)}</span>
-                                            {img.weight && (
-                                                <span className="block text-white/75 text-xs">{formatWeight(img.weight)} kg</span>
-                                            )}
+                                    {showWeight && img.weight && (
+                                        <span className="absolute bottom-2 left-2 rounded-full bg-black/60 px-2 py-1 text-xs text-white">
+                                            {formatWeight(img.weight)} kg
                                         </span>
-                                    </span>
+                                    )}
                                     {downloadMode && <span className={`absolute top-2 right-2 flex h-6 w-6 items-center justify-center rounded-full border-2 ${selectedDownloads.has(img.url) ? 'border-accent bg-accent text-white' : 'border-white bg-black/30'}`}>
                                         {selectedDownloads.has(img.url) && <Check size={16} />}
                                     </span>}
-                                    {downloadMode && selectedDownloads.has(img.url) && <span className="pointer-events-none absolute inset-0 rounded-lg ring-4 ring-inset ring-accent" />}
+                                    {downloadMode && selectedDownloads.has(img.url) && <span className="pointer-events-none absolute inset-0 rounded-xl ring-4 ring-inset ring-accent" />}
                                 </button>
                                 {isCoach && !downloadMode && img.isGalleryImage && onDeleteGalleryImage && <IconButton
                                     onClick={(event) => { event.stopPropagation(); handleDeleteGalleryImage(img.galleryImageId); }}
@@ -906,8 +917,8 @@ const GalleryView = React.memo(({ checkins = [], galleryImages = [], isCoach = f
                                     </span>
                                 </IconButton>}
                             </div>
-                        ))}
-                    </div>
+                        )}
+                    </GalleryTimeline>
                     {hasMoreImages && (
                         <Button variant="secondary" size="md" className="w-full mt-4" onClick={handleShowMoreImages}>
                             Vis flere bilder ({Math.min(IMAGE_BATCH_SIZE, allImages.length - visibleImageCount)})
