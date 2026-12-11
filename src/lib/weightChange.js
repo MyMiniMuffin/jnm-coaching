@@ -19,41 +19,40 @@ const toTimestamp = (value) => {
     return Number.isFinite(parsed) ? parsed : 0;
 };
 
+const measurementDay = entry => normalizeDateKey(entry?.date)
+    || (entry?.timestamp ? normalizeDateKey(new Date(Number(entry.timestamp))) : '');
+
 const compareCheckins = (a, b) => {
-    const dateA = normalizeDateKey(a.date);
-    const dateB = normalizeDateKey(b.date);
+    const dateA = measurementDay(a);
+    const dateB = measurementDay(b);
     if (dateA && dateB && dateA !== dateB) return dateA.localeCompare(dateB);
     return toTimestamp(a.timestamp) - toTimestamp(b.timestamp);
 };
 
-export const computeTotalWeightChange = (checkins, activePeriod = null, profileStartingWeight = null) => {
-    if (!Array.isArray(checkins) || checkins.length === 0) return null;
+// Profilvekten oppdateres for hver nye runde. Bare første runde kan
+// angi den opprinnelige startvekten, og eldre innveiinger går foran.
+export const getWeightProgress = (checkins, periods = [], profileStartingWeight = null) => {
+    const measurements = (Array.isArray(checkins) ? checkins : [])
+        .filter(entry => parseValidWeight(entry?.weight) !== null)
+        .sort(compareCheckins);
+    const first = measurements[0];
+    const latestWeight = parseValidWeight(measurements.at(-1)?.weight);
+    const rounds = Array.isArray(periods) ? periods.filter(Boolean) : [];
+    const firstRound = rounds.reduce((earliest, round) =>
+        !earliest || normalizeDateKey(round.startDate) < normalizeDateKey(earliest.startDate)
+            ? round : earliest, null);
+    const firstDay = measurementDay(first);
+    const roundDay = normalizeDateKey(firstRound?.startDate);
+    const predatesRounds = Boolean(firstDay && roundDay && firstDay < roundDay);
+    const savedStart = parseValidWeight(firstRound?.startingWeight)
+        ?? (rounds.length <= 1 ? parseValidWeight(profileStartingWeight) : null);
+    const baseline = predatesRounds || savedStart === null ? parseValidWeight(first?.weight) : savedStart;
+    const comparable = measurements.length > 1 || (!predatesRounds && savedStart !== null);
+    const change = latestWeight !== null && comparable
+        ? Math.round((latestWeight - baseline) * 10) / 10
+        : null;
 
-    const hasActivePeriodId = activePeriod?.id !== null && activePeriod?.id !== undefined;
-    const relevant = checkins.filter((checkin) => {
-        if (!checkin || typeof checkin !== 'object') return false;
-        if (hasActivePeriodId && checkin.periodId !== activePeriod.id) return false;
-        return parseValidWeight(checkin.weight) !== null;
-    });
-
-    if (relevant.length === 0) return null;
-
-    const sorted = [...relevant].sort(compareCheckins);
-    const oldest = sorted[0];
-    const latest = sorted[sorted.length - 1];
-    const latestWeight = parseValidWeight(latest.weight);
-    const startWeight = parseValidWeight(activePeriod?.startingWeight) ?? parseValidWeight(profileStartingWeight);
-
-    let baseline;
-    if (startWeight !== null) {
-        baseline = startWeight;
-    } else {
-        if (sorted.length < 2) return null;
-        baseline = parseValidWeight(oldest.weight);
-    }
-
-    const rounded = Math.round((latestWeight - baseline) * 10) / 10;
-    return Object.is(rounded, -0) ? 0 : rounded;
+    return { measurements, latestWeight, baseline, change: Object.is(change, -0) ? 0 : change };
 };
 
 export const formatWeightChange = (change) => {

@@ -6,7 +6,7 @@ import { useConfirm } from '../components/ConfirmDialog';
 import { useFocusTrap } from '../hooks';
 import { formatDateNO, formatWeight, toDateInputValue } from '../lib/formatters';
 import { hasPlanContent } from '../lib/namedPlans';
-import { computeTotalWeightChange, formatWeightChange } from '../lib/weightChange';
+import { getWeightProgress, formatWeightChange } from '../lib/weightChange';
 import { haptic } from '../lib/haptic';
 
 const PeriodManagementModal = React.memo(({ userData, onClose, isLoading, onCreatePeriod, onEndPeriod, onUpdatePeriod, onDeletePeriod }) => {
@@ -614,7 +614,6 @@ const DashboardView = React.memo(({
     const pushSupported = notificationPermission !== 'unsupported' && notificationPermission !== 'denied';
     const hasHeroBody = (userData.startDate && !userData.isPaused) || (isCoach && !userData.startDate) || userData.isPaused;
     
-    const lastCheckin = checkins.length > 0 ? checkins[0] : null;
     const thisWeekReport = useMemo(() => {
         const thisMonday = getMondayTime(new Date());
         if (!thisMonday) return null;
@@ -660,10 +659,10 @@ const DashboardView = React.memo(({
 
         const stepsAccuracy = Math.round((stepsHit / checkins.length) * 100);
         const avgAccuracy = Math.round((accuracySum / checkins.length) * 10);
-        const weightChange = computeTotalWeightChange(checkins, activePeriod, userData.startingWeight);
+        const { change: weightChange, latestWeight } = getWeightProgress(checkins, periods, userData.startingWeight);
 
-        return { totalStrength, totalCardio, stepsAccuracy, avgAccuracy, weightChange, totalCheckins: checkins.length, periodCheckins: periodCheckinsCount };
-    }, [checkins, activePeriod, userData.startingWeight]);
+        return { totalStrength, totalCardio, stepsAccuracy, avgAccuracy, weightChange, latestWeight, totalCheckins: checkins.length, periodCheckins: periodCheckinsCount };
+    }, [checkins, activePeriod, periods, userData.startingWeight]);
 
     const handleOpenPlanSettings = useCallback(() => setShowPlanSettings(true), []);
     const handleClosePlanSettings = useCallback(() => setShowPlanSettings(false), []);
@@ -911,7 +910,7 @@ const DashboardView = React.memo(({
                     </div>
                     <p className="section-label">Siste vekt</p>
                     <p className="text-2xl font-semibold mt-1 tabular-nums">
-                        {lastCheckin ? formatWeight(lastCheckin.weight) : '-'}
+                        {formatWeight(stats?.latestWeight)}
                         <span className="text-sm font-normal text-ink-muted ml-1">kg</span>
                     </p>
                     <p className="text-xs text-ink-muted mt-1.5">Se historikk</p>
@@ -972,7 +971,7 @@ const DashboardView = React.memo(({
                                 >
                                     {wc < 0 ? <TrendDown size={18} aria-hidden="true" /> : wc > 0 ? <TrendUp size={18} aria-hidden="true" /> : <Minus size={18} aria-hidden="true" />}
                                     <span className="tabular-nums">
-                                        {formatWeightChange(wc)} kg total endring
+                                        {formatWeightChange(wc)} kg siden start
                                     </span>
                                 </div>
                             );

@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { CaretLeft, TrendUp, TrendDown, Minus } from '@phosphor-icons/react';
 import { Card, Badge, Button, EmptyState, IconButton, PageTitle } from '../components/ui';
 import { formatWeight, formatDateNO } from '../lib/formatters';
-import { computeTotalWeightChange, formatWeightChange } from '../lib/weightChange';
+import { getWeightProgress, formatWeightChange } from '../lib/weightChange';
 import { useShellRail } from '../hooks';
 
 const EMPTY_LIST = [];
@@ -23,11 +23,14 @@ const WeightProgressView = React.memo(({ checkins = EMPTY_LIST, periods = EMPTY_
     const checkinList = Array.isArray(checkins) ? checkins : EMPTY_LIST;
     const periodList = Array.isArray(periods) ? periods : EMPTY_LIST;
 
-    // OPTIMALISERING: Memoize filtrering og sortering
-    const validCheckins = useMemo(() =>
-        checkinList.filter(c => Number.isFinite(parseFloat(c.weight)) && parseFloat(c.weight) > 0 && Number.isFinite(c.timestamp)).sort((a, b) => a.timestamp - b.timestamp),
-        [checkinList]
+    const { measurements, baseline, change: totalChange } = useMemo(
+        () => getWeightProgress(checkinList, periodList, startingWeight),
+        [checkinList, periodList, startingWeight]
     );
+    const validCheckins = useMemo(() => measurements.map(entry => ({
+        ...entry,
+        timestamp: Date.parse(entry.date) || entry.timestamp
+    })).filter(entry => Number.isFinite(entry.timestamp)), [measurements]);
 
     useEffect(() => {
         const element = chartRef.current;
@@ -137,9 +140,6 @@ const WeightProgressView = React.memo(({ checkins = EMPTY_LIST, periods = EMPTY_
         };
     }, [validCheckins, periodList, reversedCheckins, width, chartLeft, chartRight, chartBottom, chartTop]);
 
-    const activePeriod = useMemo(() => periodList.find(p => p.isActive) || null, [periodList]);
-    const totalChange = useMemo(() => computeTotalWeightChange(checkinList, activePeriod, startingWeight), [checkinList, activePeriod, startingWeight]);
-
     if (validCheckins.length === 0) return (
         <div className="flex flex-col items-center justify-center h-[60vh] animate-fade-in" data-testid="weight-progress-view">
             <EmptyState
@@ -170,10 +170,10 @@ const WeightProgressView = React.memo(({ checkins = EMPTY_LIST, periods = EMPTY_
                 <PageTitle>Vektutvikling</PageTitle>
             </div>
 
-            <div className="grid grid-cols-2 gap-4">
-                <Card className="p-5">
+            <div className="grid grid-cols-2 gap-3 sm:gap-4">
+                <Card className="p-4 sm:p-5">
                     <p className="section-label mb-1">Total endring</p>
-                    <div className={`text-2xl font-semibold tabular-nums flex items-center gap-2 ${totalChange === null || isSame ? 'text-ink-muted' : 'text-ink'}`}>
+                    <div className={`text-xl min-[390px]:text-2xl font-semibold tabular-nums flex items-center gap-2 max-[389px]:[&>svg]:hidden ${totalChange === null || isSame ? 'text-ink-muted' : 'text-ink'}`}>
                         {formattedTotalChange !== null ? (
                             <>
                                 {formattedTotalChange} kg
@@ -183,10 +183,12 @@ const WeightProgressView = React.memo(({ checkins = EMPTY_LIST, periods = EMPTY_
                             <span>-</span>
                         )}
                     </div>
+                    <p className="mt-1 text-xs text-ink-muted">Fra {formatWeight(baseline)} kg</p>
                 </Card>
-                <Card className="p-5">
+                <Card className="p-4 sm:p-5">
                     <p className="section-label mb-1">Siste måling</p>
-                    <p className="text-2xl font-semibold tabular-nums">{formatWeight(last.weight)} kg</p>
+                    <p className="text-xl min-[390px]:text-2xl font-semibold tabular-nums">{formatWeight(last.weight)} kg</p>
+                    <p className="mt-1 text-xs text-ink-muted">{formatDateNO(last.date || last.timestamp)}</p>
                 </Card>
             </div>
 
