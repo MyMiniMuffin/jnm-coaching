@@ -49,6 +49,7 @@ const createFakeDb = () => {
       { id: 7, user_id: 5, name: 'Runde 1', start_date: '2026-09-01T00:00:00Z', end_date: null, starting_weight: '82.0', goal_weight: '78.0', is_active: true, notes: 'privat notat' }
     ],
     audit: [],
+    planPushQueue: [],
     queries: [],
     planWrites: 0
   };
@@ -110,6 +111,11 @@ const createFakeDb = () => {
         .filter((c) => c.user_id === userId && (!from || c.date >= from) && (!to || c.date <= to))
         .sort((a, b) => b.date.localeCompare(a.date))
         .slice(0, limit);
+    }
+    if (text.includes('INSERT INTO plan_push_queue')) {
+      const [userId, planType, , wasEmpty] = values;
+      state.planPushQueue.push({ userId, planType, wasEmpty });
+      return [];
     }
     if (text.includes('FROM coaching_periods')) return state.periods.filter((p) => p.user_id === values[0]);
     if (text.includes('SELECT starting_weight, current_period_id')) return [{ ...state.users[values[0]] }];

@@ -82,7 +82,7 @@ const PlanMenu = ({ label, disabled, canDelete, newLabel, onNew, onRename, onDel
     );
 };
 
-const NamedPlansSection = ({ type, content, onSave, isReadOnly, isArchived = false }) => {
+const NamedPlansSection = ({ type, content, onSave, isReadOnly, isArchived = false, canEnableNotifications = false, pushBusy = false, onEnableNotifications }) => {
     const isDiet = type === 'diet';
     const confirmDialog = useConfirm();
     const plans = useMemo(() => parseNamedPlans(content, type), [content, type]);
@@ -292,6 +292,10 @@ const NamedPlansSection = ({ type, content, onSave, isReadOnly, isArchived = fal
                 content={selectedPlan.content}
                 onSave={handleSavePlan}
                 isReadOnly={isReadOnly}
+                isArchived={isArchived}
+                canEnableNotifications={canEnableNotifications}
+                pushBusy={pushBusy}
+                onEnableNotifications={onEnableNotifications}
                 onEditingChange={setIsEditingPlan}
                 heading={showPlanPicker ? (isDiet ? 'Matplan' : 'Treningsplan') : null}
                 panelProps={showPlanPicker ? { role: 'tabpanel', tabIndex: 0, 'aria-labelledby': tabId(selectedPlan.id) } : null}

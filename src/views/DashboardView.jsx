@@ -1,10 +1,12 @@
 import React, { useState, useCallback, useMemo } from 'react';
-import { Scales, Footprints, PencilSimple, CaretRight, TrendUp, TrendDown, Minus, X, Plus, Check, CircleNotch, Pause, Play, Pulse, ArrowLeft, Trash } from '@phosphor-icons/react';
+import { Scales, Footprints, PencilSimple, CaretRight, TrendUp, TrendDown, Minus, X, Plus, Check, CheckCircle, Circle, CircleNotch, Pause, Play, Pulse, ArrowLeft, Trash } from '@phosphor-icons/react';
 import { Card, Badge, Button, IconButton, TextField } from '../components/ui';
 import { useToast } from '../components/Toast';
 import { useConfirm } from '../components/ConfirmDialog';
 import { useFocusTrap } from '../hooks';
 import { formatDateNO, formatWeight, toDateInputValue } from '../lib/formatters';
+import { hasPlanContent } from '../lib/namedPlans';
+import { computeTotalWeightChange, formatWeightChange } from '../lib/weightChange';
 import { haptic } from '../lib/haptic';
 
 const PeriodManagementModal = React.memo(({ userData, onClose, isLoading, onCreatePeriod, onEndPeriod, onUpdatePeriod, onDeletePeriod }) => {
@@ -584,7 +586,17 @@ const getMondayTime = (value) => {
     return date.getTime();
 };
 
-const DashboardView = React.memo(({ userData, isCoach, onUpdateData, onOpenWeightHistory, onOpenCheckin }) => {
+const DashboardView = React.memo(({
+    userData,
+    isCoach,
+    onUpdateData,
+    onOpenWeightHistory,
+    onOpenCheckin,
+    notificationPermission = 'unsupported',
+    isPushEnabled = false,
+    pushBusy = false,
+    onEnableNotifications
+}) => {
     const toast = useToast();
     const checkins = userData.checkins || [];
     const periods = userData.periods || [];
@@ -592,6 +604,15 @@ const DashboardView = React.memo(({ userData, isCoach, onUpdateData, onOpenWeigh
     const [showPeriodModal, setShowPeriodModal] = useState(false);
     const [showPlanSettings, setShowPlanSettings] = useState(false);
     const [periodLoading, setPeriodLoading] = useState(false);
+
+    const hasPlan = useMemo(
+        () => hasPlanContent(userData.dietPlan, 'diet') || hasPlanContent(userData.workoutPlan, 'workout'),
+        [userData.dietPlan, userData.workoutPlan]
+    );
+    const hasFirstReport = checkins.length > 0;
+    const showOnboardingChecklist = !isCoach && !(hasPlan && hasFirstReport);
+    const pushSupported = notificationPermission !== 'unsupported' && notificationPermission !== 'denied';
+    const hasHeroBody = (userData.startDate && !userData.isPaused) || (isCoach && !userData.startDate) || userData.isPaused;
     
     const lastCheckin = checkins.length > 0 ? checkins[0] : null;
     const thisWeekReport = useMemo(() => {
@@ -626,8 +647,6 @@ const DashboardView = React.memo(({ userData, isCoach, onUpdateData, onOpenWeigh
         let stepsHit = 0;
         let accuracySum = 0;
         let periodCheckinsCount = 0;
-        let newestRelevantWeight = null;
-        let oldestRelevantWeight = null;
 
         for (const checkin of checkins) {
             totalStrength += parseInt(checkin.strengthSessions) || 0;
@@ -636,31 +655,12 @@ const DashboardView = React.memo(({ userData, isCoach, onUpdateData, onOpenWeigh
             accuracySum += parseInt(checkin.accuracy) || 0;
 
             const isRelevantPeriod = !activePeriod?.id || checkin.periodId === activePeriod.id;
-            if (!isRelevantPeriod) continue;
-
-            periodCheckinsCount++;
-
-            const parsedWeight = parseFloat(checkin.weight);
-            if (isNaN(parsedWeight) || parsedWeight <= 0) continue;
-
-            if (newestRelevantWeight === null) {
-                newestRelevantWeight = parsedWeight;
-            }
-            oldestRelevantWeight = parsedWeight;
+            if (isRelevantPeriod) periodCheckinsCount++;
         }
 
         const stepsAccuracy = Math.round((stepsHit / checkins.length) * 100);
         const avgAccuracy = Math.round((accuracySum / checkins.length) * 10);
-        let weightChange = null;
-
-        if (newestRelevantWeight !== null && activePeriod?.startingWeight) {
-            // Beregn fra rundens startvekt til siste vekt
-            const startWeight = parseFloat(activePeriod.startingWeight);
-            weightChange = (newestRelevantWeight - startWeight).toFixed(1);
-        } else if (newestRelevantWeight !== null && oldestRelevantWeight !== null && newestRelevantWeight !== oldestRelevantWeight) {
-            // Fallback: første til siste checkin
-            weightChange = (newestRelevantWeight - oldestRelevantWeight).toFixed(1);
-        }
+        const weightChange = computeTotalWeightChange(checkins, activePeriod);
 
         return { totalStrength, totalCardio, stepsAccuracy, avgAccuracy, weightChange, totalCheckins: checkins.length, periodCheckins: periodCheckinsCount };
     }, [checkins, activePeriod]);
@@ -747,7 +747,7 @@ const DashboardView = React.memo(({ userData, isCoach, onUpdateData, onOpenWeigh
             {/* Hero Card */}
             <div className="px-5 py-4 duo:px-6 duo-lg:px-7 duo:py-5 duo-lg:py-6 hero-tint text-white rounded-xl relative overflow-hidden ring-1 ring-white/10">
                 <div className="relative z-10">
-                    <div className="flex flex-wrap justify-between items-start gap-2 mb-3">
+                    <div className={`flex flex-wrap justify-between items-start gap-2${hasHeroBody ? ' mb-3' : ''}`}>
                         <div>
                             <p className="text-white/70 text-xs">
                                 {activePeriod ? activePeriod.name : (userData.isPaused ? 'Plan på pause' : userData.startDate ? 'Din fremgang' : 'Velkommen')}
@@ -797,16 +797,14 @@ const DashboardView = React.memo(({ userData, isCoach, onUpdateData, onOpenWeigh
                         </div>
                     )}
 
-                    {!userData.startDate && (
+                    {isCoach && !userData.startDate && (
                         <div className="space-y-3">
                             <p className="text-white/80 text-sm">
-                                {isCoach ? 'Sett startdato, skrittmål og eventuelt første coaching-runde.' : 'Venter på at coachen setter opp planen din.'}
+                                Sett startdato, skrittmål og eventuelt første coaching-runde.
                             </p>
-                            {isCoach && (
-                                <Button variant="secondary" size="sm" onClick={handleOpenPlanSettings}>
-                                    <PencilSimple size={16} /> Sett opp plan
-                                </Button>
-                            )}
+                            <Button variant="secondary" size="sm" onClick={handleOpenPlanSettings}>
+                                <PencilSimple size={16} /> Sett opp plan
+                            </Button>
                         </div>
                     )}
 
@@ -824,6 +822,58 @@ const DashboardView = React.memo(({ userData, isCoach, onUpdateData, onOpenWeigh
                     )}
                 </div>
             </div>
+
+            {showOnboardingChecklist && (
+                <Card className="p-5" aria-labelledby="onboarding-checklist-title">
+                    <h3 id="onboarding-checklist-title" className="font-semibold text-ink">Dette skjer nå</h3>
+                    <ul className="mt-3 divide-y divide-surface-100">
+                        <li className="flex items-start gap-2.5 py-3 first:pt-0 last:pb-0">
+                            {hasPlan
+                                ? <CheckCircle size={20} weight="fill" className="mt-0.5 shrink-0 text-success" aria-hidden="true" />
+                                : <Circle size={20} className="mt-0.5 shrink-0 text-ink-faint" aria-hidden="true" />}
+                            <div className="min-w-0 flex-1">
+                                <span className={`block text-sm leading-5 ${hasPlan ? 'text-ink-muted' : 'text-ink'}`}>
+                                    {hasPlan ? 'Planen din er klar' : 'Coachen lager planen din'}
+                                </span>
+                            </div>
+                        </li>
+                        <li className="flex items-start gap-2.5 py-3 first:pt-0 last:pb-0">
+                            {hasFirstReport
+                                ? <CheckCircle size={20} weight="fill" className="mt-0.5 shrink-0 text-success" aria-hidden="true" />
+                                : <Circle size={20} className="mt-0.5 shrink-0 text-ink-faint" aria-hidden="true" />}
+                            <div className="min-w-0 flex-1">
+                                <span className={`block text-sm leading-5 ${hasFirstReport ? 'text-ink-muted' : 'text-ink'}`}>
+                                    {hasFirstReport ? 'Første ukesrapport er sendt' : 'Send første ukesrapport'}
+                                </span>
+                                {!hasFirstReport && onOpenCheckin && (
+                                    <Button variant="secondary" size="sm" className="mt-2 whitespace-nowrap" onClick={onOpenCheckin}>
+                                        Skriv rapport
+                                    </Button>
+                                )}
+                            </div>
+                        </li>
+                        <li className="flex items-start gap-2.5 py-3 first:pt-0 last:pb-0">
+                            {isPushEnabled
+                                ? <CheckCircle size={20} weight="fill" className="mt-0.5 shrink-0 text-success" aria-hidden="true" />
+                                : <Circle size={20} className="mt-0.5 shrink-0 text-ink-faint" aria-hidden="true" />}
+                            <div className="min-w-0 flex-1">
+                                <span className={`block text-sm leading-5 ${isPushEnabled || !pushSupported ? 'text-ink-muted' : 'text-ink'}`} role="status">
+                                    {isPushEnabled
+                                        ? 'Varsler er på'
+                                        : notificationPermission === 'denied'
+                                            ? 'Varsler er blokkert i innstillingene på telefonen'
+                                            : 'Slå på varsler, så får du beskjed når planen er klar'}
+                                </span>
+                                {!isPushEnabled && pushSupported && onEnableNotifications && (
+                                    <Button variant="secondary" size="sm" className="mt-2 whitespace-nowrap" disabled={pushBusy} onClick={onEnableNotifications}>
+                                        Slå på varsler
+                                    </Button>
+                                )}
+                            </div>
+                        </li>
+                    </ul>
+                </Card>
+            )}
 
             {/* Stats Grid */}
             <div className="grid grid-cols-2 gap-4">
@@ -858,8 +908,14 @@ const DashboardView = React.memo(({ userData, isCoach, onUpdateData, onOpenWeigh
                         {isCoach && <CaretRight size={16} className="text-ink-faint" />}
                     </div>
                     <p className="section-label">Ukentlig skrittmål</p>
-                    <p className="text-2xl font-semibold mt-1">{(userData.stepGoal || 10000).toLocaleString('nb-NO')}</p>
-                    <p className="text-xs text-ink-muted mt-1.5">{isCoach ? 'Endre i innstillinger' : 'Per uke'}</p>
+                    {!isCoach && userData.stepGoalSet === false ? (
+                        <p className="text-sm font-medium text-ink-muted mt-2">Settes av coachen</p>
+                    ) : (
+                        <>
+                            <p className="text-2xl font-semibold mt-1">{(userData.stepGoal || 10000).toLocaleString('nb-NO')}</p>
+                            <p className="text-xs text-ink-muted mt-1.5">{isCoach ? 'Endre i innstillinger' : 'Per uke'}</p>
+                        </>
+                    )}
                 </Card>
             </div>
 
@@ -887,15 +943,15 @@ const DashboardView = React.memo(({ userData, isCoach, onUpdateData, onOpenWeigh
                             </div>
                         </div>
 
-                        {stats.weightChange && (() => {
-                            const wc = parseFloat(stats.weightChange);
+                        {stats.weightChange !== null && (() => {
+                            const wc = stats.weightChange;
                             return (
                                 <div
                                     className={`flex items-center justify-center gap-2 rounded-lg p-3 text-sm font-semibold ${wc === 0 ? 'bg-surface-100 text-ink-muted' : 'bg-surface-100 text-ink'}`}
                                 >
-                                    {wc < 0 ? <TrendDown size={18} /> : wc > 0 ? <TrendUp size={18} /> : <Minus size={18} />}
+                                    {wc < 0 ? <TrendDown size={18} aria-hidden="true" /> : wc > 0 ? <TrendUp size={18} aria-hidden="true" /> : <Minus size={18} aria-hidden="true" />}
                                     <span className="tabular-nums">
-                                        {wc > 0 ? '+' : ''}{stats.weightChange.replace('.', ',')} kg total endring
+                                        {formatWeightChange(wc)} kg total endring
                                     </span>
                                 </div>
                             );

@@ -72,3 +72,18 @@ test('notification click without a client id just opens or focuses the app', asy
   await click(second.listeners, { url: '/app/', clientId: null });
   assert.deepEqual(second.opened, ['/app/']);
 });
+
+test('plan-update notification click messages jnm-open-tab to an open window or opens the tab url', async () => {
+  const app = makeClient('https://example.test/app/');
+  const open = loadWorker([app]);
+  await click(open.listeners, { kind: 'plan-update', tab: 'diet', url: '/app/?tab=diet', clientId: null });
+  assert.deepEqual(app.calls, [
+    ['postMessage', { type: 'jnm-open-tab', tab: 'diet' }],
+    ['focus']
+  ]);
+  assert.deepEqual(open.opened, []);
+
+  const closed = loadWorker([]);
+  await click(closed.listeners, { kind: 'plan-update', tab: 'workout', url: '/app/?tab=workout', clientId: null });
+  assert.deepEqual(closed.opened, ['/app/?tab=workout']);
+});

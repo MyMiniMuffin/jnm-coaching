@@ -20,6 +20,7 @@ const {
   replacePlansSchema,
   serializeStoredPlans
 } = require('./plans');
+const { enqueuePlanPush, isStoredPlanEmpty } = require('../netlify/functions/plan-push');
 
 class CoachApiError extends Error {
   constructor(statusCode, message, details) {
@@ -387,6 +388,15 @@ const createCoachService = (sql) => {
     });
     if (!rows[0]) {
       throw new CoachApiError(409, 'Planen ble endret samtidig (eller utøveren ble arkivert). Hent planen på nytt og prøv igjen.');
+    }
+    const prevEmpty = isStoredPlanEmpty(beforeRaw, type);
+    const nextEmpty = isStoredPlanEmpty(afterRaw, type);
+    if (!(prevEmpty && nextEmpty)) {
+      await enqueuePlanPush(sql, {
+        userId: athlete.id,
+        planType: type,
+        wasEmpty: prevEmpty && !nextEmpty
+      });
     }
     return { ...result, saved: true, auditId: Number(rows[0].id) };
   };

@@ -56,17 +56,20 @@ self.addEventListener('push', (event) => {
     tag: data.tag || 'coach-checkin-alert',
     data: {
       url: data.url || '/app/',
+      kind: data.kind || null,
+      tab: data.tab || null,
       clientId: data.clientId ?? null,
       clientName: data.clientName || ''
     }
   };
 
   const unreadTotal = Number(data.unreadTotal);
+  const shouldSetBadge = data.kind !== 'plan-update';
   const badgeCount = Number.isFinite(unreadTotal) && unreadTotal > 0 ? unreadTotal : 1;
 
   event.waitUntil(Promise.all([
     self.registration.showNotification(title, options),
-    applyAppBadge(badgeCount)
+    ...(shouldSetBadge ? [applyAppBadge(badgeCount)] : [])
   ]));
 });
 
@@ -93,18 +96,20 @@ self.addEventListener('notificationclick', (event) => {
   event.notification.close();
 
   const data = event.notification.data;
-  const { clientId = null, clientName = '' } = data || {};
-  const targetUrl = clientId === null || clientId === undefined
-    ? data?.url || '/app/'
-    : `/app/?client=${encodeURIComponent(clientId)}${clientName ? `&name=${encodeURIComponent(clientName)}` : ''}`;
+  const { clientId = null, clientName = '', tab = null } = data || {};
+  const targetUrl = clientId !== null && clientId !== undefined
+    ? `/app/?client=${encodeURIComponent(clientId)}${clientName ? `&name=${encodeURIComponent(clientName)}` : ''}`
+    : (tab && !data?.url ? `/app/?tab=${encodeURIComponent(tab)}` : data?.url || '/app/');
 
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
       const appClient = clients.find((client) => new URL(client.url).pathname.startsWith('/app'));
       if (appClient) {
-        // Gjenbruk det åpne vinduet: appen åpner utøveren selv, uten full omlasting.
+        // Gjenbruk det åpne vinduet: appen åpner utøveren eller fanen selv, uten full omlasting.
         if (clientId !== null && clientId !== undefined) {
           appClient.postMessage({ type: 'jnm-open-client', clientId, clientName });
+        } else if (tab) {
+          appClient.postMessage({ type: 'jnm-open-tab', tab });
         }
         return appClient.focus();
       }

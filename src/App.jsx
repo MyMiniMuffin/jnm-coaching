@@ -18,6 +18,7 @@ import {
     toApnsEndpoint
 } from './lib/nativePush';
 import { applyPushHintsToUsers, extractPushHint } from './lib/pushHints';
+import { createPushLifecycle } from './lib/pushLifecycle';
 
 import { getReadBound } from './lib/readBound';
 import { setAppBadgeCount, unreadCheckinTotal } from './lib/appBadge';
@@ -41,8 +42,23 @@ import InstallPrompt from './components/InstallPrompt';
 import { ViewErrorBoundary, ViewSkeleton } from './components/ViewBoundary';
 import { lazyView } from './lib/lazyView';
 
-// Varsel-trykk som kom mens coach ikke var innlogget; åpnes etter innlogging.
+// Varsel-trykk som kom mens bruker ikke var innlogget; åpnes etter innlogging.
 const PENDING_PUSH_HINT_KEY = 'jnm_pending_push_client';
+const PENDING_PUSH_TAB_KEY = 'jnm_pending_push_tab';
+const PUSH_OPT_OUT_KEY = 'jnm_push_opt_out';
+const NATIVE_PUSH_ENDPOINT_KEY = 'jnm_native_push_endpoint';
+const PENDING_PUSH_CLEANUP_KEY = 'jnm_pending_push_cleanup';
+
+const isValidTab = (tab) => typeof tab === 'string' && TAB_ORDER.includes(tab);
+const readStoredString = (key) => {
+    try { return localStorage.getItem(key) || ''; } catch { return ''; }
+};
+const writeStoredString = (key, value) => {
+    try { localStorage.setItem(key, value); } catch {}
+};
+const removeStoredKey = (key) => {
+    try { localStorage.removeItem(key); } catch {}
+};
 
 // Views (lazy loaded — each gets its own chunk)
 const CoachDashboard = lazyView(() => import('./views/CoachDashboard'));
@@ -138,6 +154,19 @@ const App = () => {
     const [isUsersLoading, setIsUsersLoading] = useState(false);
     const [showReauthPrompt, setShowReauthPrompt] = useState(false);
     const [notificationPermission, setNotificationPermission] = useState(getNotificationPermission);
+    const [pushOptedOut, setPushOptedOut] = useState(() => readStoredString(PUSH_OPT_OUT_KEY) === '1');
+    const [pushBusy, setPushBusy] = useState(false);
+    const currentUserRef = useRef(currentUser);
+    currentUserRef.current = currentUser;
+    const loggingOutRef = useRef(false);
+    const notificationPermissionRef = useRef(notificationPermission);
+    notificationPermissionRef.current = notificationPermission;
+    const pushOptedOutRef = useRef(pushOptedOut);
+    pushOptedOutRef.current = pushOptedOut;
+    const ensurePushSubscriptionRef = useRef(null);
+    const deferredPushRegistrationRef = useRef(false);
+    const nativePushEndpointRef = useRef(readStoredString(NATIVE_PUSH_ENDPOINT_KEY));
+    const refreshAthleteDataRef = useRef(null);
     const [swipeDirection, setSwipeDirection] = useState('none');
     const [swipeEdge, setSwipeEdge] = useState(null);
     const coachUnreadSnapshotRef = useRef(new Map());
@@ -309,18 +338,112 @@ const App = () => {
         setAllUsers(nextUsers);
     }, []);
 
+    const getWebPushSubscription = useCallback(async () => {
+        if (isNativeApp() || !supportsWebPushNotifications()) return null;
+        let registration = serviceWorkerRegistrationRef.current;
+        if (!registration) {
+            registration = await navigator.serviceWorker.getRegistration();
+            if (registration) serviceWorkerRegistrationRef.current = registration;
+        }
+        return (await registration?.pushManager?.getSubscription()) || null;
+    }, []);
+
+    const setOptedOutState = useCallback((optedOut) => {
+        if (optedOut) {
+            writeStoredString(PUSH_OPT_OUT_KEY, '1');
+        } else {
+            removeStoredKey(PUSH_OPT_OUT_KEY);
+        }
+        pushOptedOutRef.current = optedOut;
+        setPushOptedOut(optedOut);
+    }, []);
+
+    const pushLifecycleRef = useRef(null);
+    if (!pushLifecycleRef.current) {
+        pushLifecycleRef.current = createPushLifecycle({
+            isBlocked: () => {
+                const user = currentUserRef.current;
+                if (!user) return true;
+                return user.role === 'athlete' && (pushOptedOutRef.current || Boolean(user.is_archived));
+            },
+            canRunCleanup: () => {
+                const user = currentUserRef.current;
+                return Boolean(user && getToken() && (user.role === 'coach' || user.role === 'athlete'));
+            },
+            getOptedOut: () => pushOptedOutRef.current,
+            setOptedOut: setOptedOutState,
+            saveSubscription: (payload) => api.savePushSubscription(payload),
+            deleteSubscription: (endpoint) => api.deletePushSubscription(endpoint),
+            releaseSubscription: (endpoint) => api.releasePushSubscription(endpoint),
+            getPendingCleanup: () => readStoredString(PENDING_PUSH_CLEANUP_KEY),
+            setPendingCleanup: (endpoint) => {
+                if (endpoint) {
+                    writeStoredString(PENDING_PUSH_CLEANUP_KEY, endpoint);
+                } else {
+                    removeStoredKey(PENDING_PUSH_CLEANUP_KEY);
+                }
+            },
+            getDeviceEndpoints: async () => {
+                if (isNativeApp()) {
+                    const endpoint = nativePushEndpointRef.current || readStoredString(NATIVE_PUSH_ENDPOINT_KEY);
+                    return endpoint ? [endpoint] : [];
+                }
+                const subscription = await getWebPushSubscription();
+                return subscription?.endpoint ? [subscription.endpoint] : [];
+            },
+            unsubscribeDevice: async () => {
+                if (isNativeApp()) return;
+                const subscription = await getWebPushSubscription();
+                await subscription?.unsubscribe().catch(() => {});
+            },
+            onNativeEndpointSaved: (endpoint) => {
+                nativePushEndpointRef.current = endpoint;
+                writeStoredString(NATIVE_PUSH_ENDPOINT_KEY, endpoint);
+            },
+            onNativeEndpointCleared: () => {
+                nativePushEndpointRef.current = '';
+                removeStoredKey(NATIVE_PUSH_ENDPOINT_KEY);
+            },
+            onDeferredCleanupResult: (result) => {
+                if (result?.authError) {
+                    setShowReauthPrompt(true);
+                    return;
+                }
+                if (!result?.ready || !deferredPushRegistrationRef.current) return;
+                deferredPushRegistrationRef.current = false;
+                const user = currentUserRef.current;
+                if (!user || !getToken()) return;
+                if (user.role !== 'coach' && user.role !== 'athlete') return;
+                if (user.role === 'athlete' && (pushOptedOutRef.current || Boolean(user.is_archived))) return;
+                if (notificationPermissionRef.current !== 'granted') return;
+                if (isNativeApp()) {
+                    registerNativePush().catch(error => console.error('[Push] Kunne ikke registrere iOS-varsler:', error));
+                } else {
+                    ensurePushSubscriptionRef.current?.().catch(error => {
+                        console.error('[Push] Kunne ikke sikre push-abonnement:', error);
+                    });
+                }
+            }
+        });
+    }
+
     const saveNativePushToken = useCallback(async (deviceToken) => {
         if (!deviceToken) throw new Error('Mangler enhetstoken for push');
-        const result = await api.savePushSubscription({
-            platform: 'ios',
-            deviceToken,
-            endpoint: toApnsEndpoint(deviceToken)
+        const endpoint = toApnsEndpoint(deviceToken);
+        const result = await pushLifecycleRef.current.save({
+            payload: {
+                platform: 'ios',
+                deviceToken,
+                endpoint
+            },
+            endpoint,
+            isNative: true
         });
         if (result.authError) {
             setShowReauthPrompt(true);
             return false;
         }
-        return true;
+        return Boolean(result.saved);
     }, []);
 
     useEffect(() => {
@@ -335,10 +458,27 @@ const App = () => {
     const PENDING_PUSH_MAX_AGE_MS = 15000;
     const readDeliveredHintsRef = useRef(null);
 
-    const ensureCoachPushSubscription = useCallback(async () => {
+    const ensurePushSubscription = useCallback(async ({ retryPendingCleanup = false } = {}) => {
+        if (pushLifecycleRef.current.isRegistrationBlocked()) return false;
+
+        const cleanup = await pushLifecycleRef.current.flushPendingCleanup({ retry: retryPendingCleanup });
+        if (cleanup.authError) {
+            setShowReauthPrompt(true);
+            return false;
+        }
+        if (!cleanup.ready) {
+            if (cleanup.pendingInFlight) {
+                deferredPushRegistrationRef.current = true;
+            }
+            if (retryPendingCleanup && cleanup.error) throw cleanup.error;
+            return false;
+        }
+        deferredPushRegistrationRef.current = false;
+        if (pushLifecycleRef.current.isRegistrationBlocked()) return false;
+
         if (isNativeApp()) {
             await registerNativePush();
-            return;
+            return true;
         }
 
         if (!supportsWebPushNotifications()) {
@@ -356,27 +496,40 @@ const App = () => {
             registration = await navigator.serviceWorker.ready;
             serviceWorkerRegistrationRef.current = registration;
         }
+        if (pushLifecycleRef.current.isRegistrationBlocked()) return false;
 
         let subscription = await registration.pushManager.getSubscription();
+        if (pushLifecycleRef.current.isRegistrationBlocked()) return false;
         if (!subscription) {
             subscription = await registration.pushManager.subscribe({
                 userVisibleOnly: true,
                 applicationServerKey: urlBase64ToUint8Array(vapidPublicKey)
             });
+            if (pushLifecycleRef.current.isRegistrationBlocked()) {
+                await subscription.unsubscribe().catch(() => {});
+                return false;
+            }
         }
 
-        const result = await api.savePushSubscription(subscription.toJSON());
+        const subJson = subscription.toJSON();
+        const result = await pushLifecycleRef.current.save({
+            payload: subJson,
+            endpoint: subJson?.endpoint || subscription.endpoint || '',
+            isNative: false
+        });
         if (result.authError) {
             setShowReauthPrompt(true);
-            return;
+            return false;
         }
+        return Boolean(result.saved);
     }, []);
+    ensurePushSubscriptionRef.current = ensurePushSubscription;
 
     // Header «Ny utøver» → CoachDashboard owns the modal and opens it when this counter changes.
     const [newAthleteRequest, setNewAthleteRequest] = useState(0);
     const requestNewAthlete = useCallback(() => setNewAthleteRequest((count) => count + 1), []);
 
-    const requestCoachPushNotifications = useCallback(async () => {
+    const requestPushNotifications = useCallback(async () => {
         if (!supportsPushNotifications()) {
             toast('Denne enheten støtter ikke pushvarsler', 'error');
             setNotificationPermission('unsupported');
@@ -395,25 +548,55 @@ const App = () => {
             toastBlocked();
             return;
         }
-        if (permission !== 'granted') {
-            permission = isNativeApp()
-                ? await requestNativeNotificationPermission()
-                : await Notification.requestPermission();
-            setNotificationPermission(permission);
-        }
-        if (permission !== 'granted') {
-            if (permission === 'denied') toastBlocked();
-            return;
-        }
 
+        setPushBusy(true);
         try {
-            if (!isNativeApp() || notificationPermission === 'granted') await ensureCoachPushSubscription();
-            toast('Pushvarsler er aktivert');
+            if (permission !== 'granted') {
+                permission = isNativeApp()
+                    ? await requestNativeNotificationPermission()
+                    : await Notification.requestPermission();
+                setNotificationPermission(permission);
+            }
+            if (permission !== 'granted') {
+                if (permission === 'denied') toastBlocked();
+                return;
+            }
+
+            const wasOptedOut = pushOptedOutRef.current;
+            pushLifecycleRef.current.clearOptOut();
+
+            const shouldRegisterNow = !isNativeApp() || notificationPermission === 'granted' || wasOptedOut;
+            const saved = shouldRegisterNow ? await ensurePushSubscription({ retryPendingCleanup: true }) : true;
+            if (saved !== false) toast('Pushvarsler er aktivert');
         } catch (error) {
             console.error('[Push] Kunne ikke aktivere pushvarsler:', error);
             toast(error.message || 'Kunne ikke aktivere pushvarsler', 'error');
+        } finally {
+            setPushBusy(false);
         }
-    }, [notificationPermission, ensureCoachPushSubscription, toast]);
+    }, [notificationPermission, ensurePushSubscription, toast]);
+
+    const disablePushNotifications = useCallback(async () => {
+        setPushBusy(true);
+        try {
+            const result = await pushLifecycleRef.current.disable();
+            if (result.authError) {
+                setShowReauthPrompt(true);
+                return;
+            }
+            toast('Varsler er slått av');
+        } catch (error) {
+            console.error('[Push] Kunne ikke slå av varsler:', error);
+            toast(error.message || 'Kunne ikke slå av varsler', 'error');
+        } finally {
+            setPushBusy(false);
+        }
+    }, [toast]);
+
+    const handleToggleAthleteNotifications = useCallback((nextEnabled) => {
+        if (nextEnabled) return requestPushNotifications();
+        return disablePushNotifications();
+    }, [requestPushNotifications, disablePushNotifications]);
 
     // ============================================
     // FIKSET INIT - Vis UI umiddelbart, oppdater i bakgrunn
@@ -620,17 +803,58 @@ const App = () => {
     }, [currentUser?.role, currentUser?.id, applyUsersList, applyPushHints]);
 
     useEffect(() => {
-        if (isNativeApp() || currentUser?.role !== 'coach' || notificationPermission !== 'granted') {
+        if (!currentUser || !getToken()) return undefined;
+        if (currentUser.role !== 'coach' && currentUser.role !== 'athlete') return undefined;
+
+        let cancelled = false;
+        pushLifecycleRef.current.flushPendingCleanup().then((result) => {
+            if (cancelled) return;
+            if (result?.authError) {
+                setShowReauthPrompt(true);
+            }
+        });
+
+        return () => {
+            cancelled = true;
+        };
+    }, [currentUser?.id, currentUser?.role]);
+
+    useEffect(() => {
+        if (isNativeApp() || !currentUser || notificationPermission !== 'granted') {
+            return undefined;
+        }
+        if (currentUser.role !== 'coach' && currentUser.role !== 'athlete') {
+            return undefined;
+        }
+        if (currentUser.role === 'athlete' && (pushOptedOut || currentUser.is_archived)) {
             return undefined;
         }
 
-        // Ikke konkurrer med den kritiske brukerliste-henten ved oppstart.
+        // Ikke konkurrer med den kritiske oppstartshentingen.
         return scheduleIdle(() => {
-            ensureCoachPushSubscription().catch(error => {
-                console.error('[Push] Kunne ikke sikre coach-abonnement:', error);
+            ensurePushSubscription().catch(error => {
+                console.error('[Push] Kunne ikke sikre push-abonnement:', error);
             });
         }, 4000, 2000);
-    }, [currentUser?.role, notificationPermission, ensureCoachPushSubscription]);
+    }, [currentUser?.role, currentUser?.id, currentUser?.is_archived, notificationPermission, pushOptedOut, ensurePushSubscription]);
+
+    const refreshAthleteData = useCallback(async () => {
+        if (!currentUser?.id || currentUser.role !== 'athlete') return;
+        try {
+            const result = await api.getUserData(currentUser.id, false);
+            if (result.authError) {
+                setShowReauthPrompt(true);
+            } else if (result.data) {
+                applyAthleteData(result.data);
+            }
+        } catch (error) {
+            console.error('[App] Kunne ikke hente oppdatert utøverdata:', error);
+        }
+    }, [currentUser?.id, currentUser?.role, applyAthleteData]);
+
+    useEffect(() => {
+        refreshAthleteDataRef.current = refreshAthleteData;
+    }, [refreshAthleteData]);
 
     useEffect(() => {
         if (viewingClient && currentUser?.role === 'athlete') {
@@ -658,6 +882,9 @@ const App = () => {
     const handleLogin = useCallback((user) => {
         cache.invalidateAll();
         hasRestoredUiStateRef.current = false;
+        deferredPushRegistrationRef.current = false;
+        pushLifecycleRef.current.resetSession();
+        currentUserRef.current = user;
         setCurrentUser(user);
         saveSession(user);
         setShowReauthPrompt(false);
@@ -672,17 +899,27 @@ const App = () => {
         clearSession();
         cache.invalidateAll();
         clearUiState();
+        deferredPushRegistrationRef.current = false;
+        pushLifecycleRef.current.resetSession();
         hasRestoredUiStateRef.current = false;
         restoreScrollYRef.current = null;
+        currentUserRef.current = null;
         setCurrentUser(null);
         setViewingClient(null);
         setShowReauthPrompt(false);
     }, []);
 
-    const handleLogout = useCallback(() => {
-        handleReauth();
-        setActiveTab('dashboard');
-        setAppBadgeCount(0);
+    const handleLogout = useCallback(async () => {
+        if (loggingOutRef.current) return;
+        loggingOutRef.current = true;
+        try {
+            await pushLifecycleRef.current.cleanupForLogout({ hasAuth: Boolean(getToken()) });
+        } finally {
+            loggingOutRef.current = false;
+            handleReauth();
+            setActiveTab('dashboard');
+            setAppBadgeCount(0);
+        }
     }, [handleReauth]);
 
     const handleNewCheckin = useCallback(async (entry) => {
@@ -806,6 +1043,7 @@ const App = () => {
                 return {
                     ...prev,
                     ...updates,
+                    ...(updates.stepGoal !== undefined ? { stepGoalSet: true } : {}),
                     ...(updates.startDate !== undefined ? { isPaused: false, pausedAt: null } : {})
                 };
             });
@@ -1010,26 +1248,52 @@ const App = () => {
         );
     }, []);
 
+    const openTabFromPush = useCallback((tab) => {
+        if (!isValidTab(tab)) return;
+        // Push-trykk vinner over gjenoppretting av lagret visning.
+        hasRestoredUiStateRef.current = true;
+        restoreScrollYRef.current = null;
+        setSwipeDirection('none');
+        setShowWeightHistory(false);
+        setActiveTab(tab);
+        void refreshAthleteDataRef.current?.();
+    }, []);
+
     const isCoachRef = useRef(false);
     isCoachRef.current = currentUser?.role === 'coach';
+    const isAthleteRef = useRef(false);
+    isAthleteRef.current = currentUser?.role === 'athlete';
+    const isLoggedInRef = useRef(false);
+    isLoggedInRef.current = Boolean(currentUser);
 
-    // Lytter uansett innloggingsstatus: trykk mens innloggingsskjermen vises lagres til coach er inne.
+    // Lytter uansett innloggingsstatus: trykk mens innloggingsskjermen vises lagres til innlogging.
     useEffect(() => {
         if (isNativeApp() || !('serviceWorker' in navigator)) return undefined;
 
         const onMessage = (event) => {
-            if (event.data?.type !== 'jnm-open-client') return;
-            const hint = extractPushHint({ data: event.data });
-            if (!hint) return;
-            if (isCoachRef.current) {
-                openClientFromHint(hint);
-            } else {
-                try { sessionStorage.setItem(PENDING_PUSH_HINT_KEY, JSON.stringify(hint)); } catch (e) {}
+            if (event.data?.type === 'jnm-open-client') {
+                const hint = extractPushHint({ data: event.data });
+                if (!hint) return;
+                if (isCoachRef.current) {
+                    openClientFromHint(hint);
+                } else {
+                    try { sessionStorage.setItem(PENDING_PUSH_HINT_KEY, JSON.stringify(hint)); } catch (e) {}
+                }
+                return;
+            }
+            if (event.data?.type === 'jnm-open-tab') {
+                const tab = event.data.tab;
+                if (!isValidTab(tab)) return;
+                if (isAthleteRef.current) {
+                    openTabFromPush(tab);
+                } else if (!isLoggedInRef.current) {
+                    try { sessionStorage.setItem(PENDING_PUSH_TAB_KEY, tab); } catch (e) {}
+                }
             }
         };
         navigator.serviceWorker.addEventListener('message', onMessage);
         return () => navigator.serviceWorker.removeEventListener('message', onMessage);
-    }, [openClientFromHint]);
+    }, [openClientFromHint, openTabFromPush]);
 
     useEffect(() => {
         if (isNativeApp() || currentUser?.role !== 'coach') return;
@@ -1055,15 +1319,42 @@ const App = () => {
     }, [currentUser?.role, openClientFromHint]);
 
     useEffect(() => {
-        if (!isNativeApp() || currentUser?.role !== 'coach') return undefined;
+        if (currentUser?.role !== 'athlete') return;
 
+        let storedTab = null;
+        try {
+            storedTab = sessionStorage.getItem(PENDING_PUSH_TAB_KEY);
+            sessionStorage.removeItem(PENDING_PUSH_TAB_KEY);
+        } catch (e) {}
+        if (isValidTab(storedTab)) openTabFromPush(storedTab);
+
+        const params = new URLSearchParams(window.location.search);
+        if (params.has('tab')) {
+            const tab = params.get('tab');
+            params.delete('tab');
+            const query = params.toString();
+            window.history.replaceState(window.history.state, '', `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`);
+            if (isValidTab(tab)) openTabFromPush(tab);
+        }
+    }, [currentUser?.role, openTabFromPush]);
+
+    useEffect(() => {
+        if (!isNativeApp() || !currentUser) return undefined;
+        if (currentUser.role !== 'coach' && currentUser.role !== 'athlete') return undefined;
+        if (currentUser.role === 'athlete' && currentUser.is_archived) return undefined;
+
+        const isCoachUser = currentUser.role === 'coach';
         let removeListeners = () => {};
         let cancelled = false;
 
         registerNativePushListeners({
             onRegistration: async (deviceToken) => {
                 if (cancelled) return;
-                void readDeliveredHintsRef.current?.();
+                if (isCoachUser) {
+                    void readDeliveredHintsRef.current?.();
+                } else if (pushOptedOutRef.current) {
+                    return;
+                }
                 try {
                     await saveNativePushToken(deviceToken);
                 } catch (error) {
@@ -1074,29 +1365,61 @@ const App = () => {
                 console.error('[Push] iOS-registrering feilet:', error);
             },
             onNotificationReceived: (notification) => {
-                const title = notification?.title || 'Ny ukesrapport';
-                const body = notification?.body || '';
-                toast(body ? `${title}. ${body}` : title, 'info');
-                const unreadTotal = Number(notification?.data?.unreadTotal);
-                if (Number.isFinite(unreadTotal)) {
-                    setAppBadgeCount(unreadTotal);
+                if (isCoachUser) {
+                    const title = notification?.title || 'Ny ukesrapport';
+                    const body = notification?.body || '';
+                    toast(body ? `${title}. ${body}` : title, 'info');
+                    const unreadTotal = Number(notification?.data?.unreadTotal);
+                    if (Number.isFinite(unreadTotal)) {
+                        setAppBadgeCount(unreadTotal);
+                    }
+                    // Marker utøveren med en gang og hent ferske data uten alert (push-toasten over dekker det).
+                    const hint = extractPushHint(notification);
+                    if (hint) applyPushHints([hint]);
+                    refreshUsersRef.current?.(false);
+                    return;
                 }
-                // Marker utøveren med en gang og hent ferske data uten alert (push-toasten over dekker det).
-                const hint = extractPushHint(notification);
-                if (hint) applyPushHints([hint]);
-                refreshUsersRef.current?.(false);
+
+                toast(notification?.title || 'Planen din er oppdatert', 'info');
+                void refreshAthleteDataRef.current?.();
             },
             onNotificationAction: (action) => {
-                const hint = extractPushHint(action?.notification);
-                if (hint) openClientFromHint(hint);
+                if (isCoachUser) {
+                    const hint = extractPushHint(action?.notification);
+                    if (hint) openClientFromHint(hint);
+                    return;
+                }
+
+                const data = action?.notification?.data;
+                let tab = data?.tab;
+                if (!isValidTab(tab) && typeof data?.url === 'string') {
+                    try {
+                        tab = new URL(data.url, window.location.origin).searchParams.get('tab');
+                    } catch {}
+                }
+                if (isValidTab(tab)) openTabFromPush(tab);
             }
-        }).then((cleanup) => {
+        }).then(async (cleanup) => {
             if (cancelled) {
                 cleanup();
                 return;
             }
             removeListeners = cleanup;
-            if (notificationPermission === 'granted') {
+            const shouldAutoRegister = notificationPermission === 'granted' && (isCoachUser || !pushOptedOut);
+            if (shouldAutoRegister) {
+                const pendingCleanup = await pushLifecycleRef.current.flushPendingCleanup();
+                if (cancelled) return;
+                if (pendingCleanup.authError) {
+                    setShowReauthPrompt(true);
+                    return;
+                }
+                if (!pendingCleanup.ready) {
+                    if (pendingCleanup.pendingInFlight) {
+                        deferredPushRegistrationRef.current = true;
+                    }
+                    return;
+                }
+                deferredPushRegistrationRef.current = false;
                 registerNativePush().catch(error => console.error('[Push] Kunne ikke registrere iOS-varsler:', error));
             }
         });
@@ -1105,7 +1428,7 @@ const App = () => {
             cancelled = true;
             removeListeners();
         };
-    }, [currentUser?.role, currentUser?.id, notificationPermission, saveNativePushToken, toast, applyPushHints, openClientFromHint]);
+    }, [currentUser?.role, currentUser?.id, currentUser?.is_archived, notificationPermission, pushOptedOut, saveNativePushToken, toast, applyPushHints, openClientFromHint, openTabFromPush]);
 
     useEffect(() => {
         if (!currentUser || hasRestoredUiStateRef.current) return;
@@ -1566,7 +1889,7 @@ const App = () => {
                     coachHome
                     onNewAthlete={requestNewAthlete}
                     notificationPermission={notificationPermission}
-                    onEnableNotifications={requestCoachPushNotifications}
+                    onEnableNotifications={requestPushNotifications}
                 />
                 <main className="app-content app-content-wide">
                     <ViewErrorBoundary><Suspense fallback={<ViewSkeleton />}>
@@ -1588,6 +1911,9 @@ const App = () => {
     }
 
     const contentWide = activeTab === 'gallery';
+    const isPushEnabled = notificationPermission === 'granted' && !pushOptedOut;
+    const canEnableAthleteNotifications = !isPushEnabled && notificationPermission !== 'denied' && notificationPermission !== 'unsupported';
+    const athleteEnableNotifications = isClientPreview ? undefined : requestPushNotifications;
 
     // Duo rail back: shared getBackAction() (same as header / edge-swipe).
     const backAction = getBackAction();
@@ -1619,7 +1945,10 @@ const App = () => {
                 hideLogo={isWide}
                 isOffline={!isOnline}
                 notificationPermission={notificationPermission}
-                onEnableNotifications={requestCoachPushNotifications}
+                isPushEnabled={isPushEnabled}
+                pushBusy={pushBusy}
+                onEnableNotifications={requestPushNotifications}
+                onToggleNotifications={handleToggleAthleteNotifications}
             />
             <main className={`app-content ${contentWide ? 'app-content-wide' : ''}`}>
                 {isClientLoading ? (
@@ -1645,7 +1974,17 @@ const App = () => {
                                         onBack={handleCloseWeightHistory}
                                     />
                                 ) : (
-                                    <DashboardView userData={currentData} isCoach={isCoach} onUpdateData={handleUpdateData} onOpenWeightHistory={handleOpenWeightHistory} onOpenCheckin={handleOpenCheckin} />
+                                    <DashboardView
+                                        userData={currentData}
+                                        isCoach={isCoach}
+                                        onUpdateData={handleUpdateData}
+                                        onOpenWeightHistory={handleOpenWeightHistory}
+                                        onOpenCheckin={handleOpenCheckin}
+                                        notificationPermission={notificationPermission}
+                                        isPushEnabled={isPushEnabled}
+                                        pushBusy={pushBusy}
+                                        onEnableNotifications={athleteEnableNotifications}
+                                    />
                                 )
                             ) :
                             activeTab === 'gallery' ? <GalleryView
@@ -1655,9 +1994,10 @@ const App = () => {
                                 uploadUserId={viewingClient?.id}
                                 onAddGalleryImage={handleAddGalleryImage}
                                 onDeleteGalleryImage={handleDeleteGalleryImage}
+                                onOpenCheckin={handleOpenCheckin}
                             /> :
-                            activeTab === 'diet' ? <NamedPlansSection key="diet" type="diet" content={currentData.dietPlan} onSave={handleSaveDietPlan} isReadOnly={!isCoach || Boolean(viewingClient?.is_archived)} isArchived={Boolean(isCoach && viewingClient?.is_archived)} /> :
-                            activeTab === 'workout' ? <NamedPlansSection key="workout" type="workout" content={currentData.workoutPlan} onSave={handleSaveWorkoutPlan} isReadOnly={!isCoach || Boolean(viewingClient?.is_archived)} isArchived={Boolean(isCoach && viewingClient?.is_archived)} /> :
+                            activeTab === 'diet' ? <NamedPlansSection key="diet" type="diet" content={currentData.dietPlan} onSave={handleSaveDietPlan} isReadOnly={!isCoach || Boolean(viewingClient?.is_archived)} isArchived={Boolean(isCoach && viewingClient?.is_archived)} canEnableNotifications={canEnableAthleteNotifications} pushBusy={pushBusy} onEnableNotifications={athleteEnableNotifications} /> :
+                            activeTab === 'workout' ? <NamedPlansSection key="workout" type="workout" content={currentData.workoutPlan} onSave={handleSaveWorkoutPlan} isReadOnly={!isCoach || Boolean(viewingClient?.is_archived)} isArchived={Boolean(isCoach && viewingClient?.is_archived)} canEnableNotifications={canEnableAthleteNotifications} pushBusy={pushBusy} onEnableNotifications={athleteEnableNotifications} /> :
                             <CheckInView canDownloadImages={isCoach} checkins={currentData.checkins || []} onNewCheckin={handleNewCheckin} onDelete={handleDeleteCheckin} onUpdate={handleUpdateCheckin} canEdit={Boolean(viewingClient) && !isClientPreview} isReadOnly={isCoach} isPreview={isClientPreview} canDelete={Boolean(viewingClient) && !isClientPreview} stepGoal={currentData.stepGoal} draftKey={viewingClient?.id || currentUser?.id || 'default'} uploadUserId={viewingClient?.id} startDate={currentData.startDate} totalWeeks={currentData.totalWeeks} />}
                         </div>
                         </Suspense>

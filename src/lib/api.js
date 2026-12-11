@@ -141,7 +141,9 @@ const request = async (url, {
 
     const data = await readResponseBody(response);
     if (!response.ok) {
-        throw new Error(getErrorMessage(data, errorMessage));
+        const error = new Error(getErrorMessage(data, errorMessage));
+        error.status = response.status;
+        throw error;
     }
 
     return { authError: false, data };
@@ -314,6 +316,16 @@ export const api = {
             method: 'POST',
             body: { subscription },
             errorMessage: 'Kunne ikke lagre push-abonnement'
+        }),
+    deletePushSubscription: (endpoint) => request('/.netlify/functions/push-subscriptions', {
+            method: 'DELETE',
+            body: { endpoint },
+            errorMessage: 'Kunne ikke slå av varsler'
+        }),
+    releasePushSubscription: (endpoint) => request('/.netlify/functions/push-subscriptions', {
+            method: 'DELETE',
+            body: { endpoint, release: true },
+            errorMessage: 'Kunne ikke frigjøre push-abonnement'
         }),
     login: async (username, password, newPassword) => {
         const result = await request('/.netlify/functions/auth', {

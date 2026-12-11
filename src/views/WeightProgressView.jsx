@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { CaretLeft, TrendUp, TrendDown, Minus } from '@phosphor-icons/react';
 import { Card, Badge, Button, EmptyState, IconButton, PageTitle } from '../components/ui';
 import { formatWeight, formatDateNO } from '../lib/formatters';
+import { computeTotalWeightChange, formatWeightChange } from '../lib/weightChange';
 import { useShellRail } from '../hooks';
 
 const EMPTY_LIST = [];
@@ -136,6 +137,9 @@ const WeightProgressView = React.memo(({ checkins = EMPTY_LIST, periods = EMPTY_
         };
     }, [validCheckins, periodList, reversedCheckins, width, chartLeft, chartRight, chartBottom, chartTop]);
 
+    const activePeriod = useMemo(() => periodList.find(p => p.isActive) || null, [periodList]);
+    const totalChange = useMemo(() => computeTotalWeightChange(checkinList, activePeriod), [checkinList, activePeriod]);
+
     if (validCheckins.length === 0) return (
         <div className="flex flex-col items-center justify-center h-[60vh] animate-fade-in" data-testid="weight-progress-view">
             <EmptyState
@@ -146,11 +150,10 @@ const WeightProgressView = React.memo(({ checkins = EMPTY_LIST, periods = EMPTY_
         </div>
     );
 
-    const first = validCheckins[0];
     const last = validCheckins[validCheckins.length - 1];
-    const totalChange = (parseFloat(last.weight) - parseFloat(first.weight)).toFixed(1);
-    const isDown = parseFloat(totalChange) < 0;
-    const isSame = parseFloat(totalChange) === 0;
+    const isDown = totalChange !== null && totalChange < 0;
+    const isSame = totalChange === 0;
+    const formattedTotalChange = formatWeightChange(totalChange);
     const lastIndex = validCheckins.length - 1;
     const activeIndex = Math.max(0, Math.min(Number.isFinite(selectedIndex) ? selectedIndex : lastIndex, lastIndex));
     const activeEntry = validCheckins[activeIndex];
@@ -170,9 +173,15 @@ const WeightProgressView = React.memo(({ checkins = EMPTY_LIST, periods = EMPTY_
             <div className="grid grid-cols-2 gap-4">
                 <Card className="p-5">
                     <p className="section-label mb-1">Total endring</p>
-                    <div className={`text-2xl font-semibold tabular-nums flex items-center gap-2 ${isSame ? 'text-ink-muted' : 'text-ink'}`}>
-                        {totalChange > 0 ? '+' : ''}{totalChange.replace('.', ',')} kg
-                        {isDown ? <TrendDown size={20} /> : isSame ? <Minus size={20} /> : <TrendUp size={20} />}
+                    <div className={`text-2xl font-semibold tabular-nums flex items-center gap-2 ${totalChange === null || isSame ? 'text-ink-muted' : 'text-ink'}`}>
+                        {formattedTotalChange !== null ? (
+                            <>
+                                {formattedTotalChange} kg
+                                {isDown ? <TrendDown size={20} aria-hidden="true" /> : isSame ? <Minus size={20} aria-hidden="true" /> : <TrendUp size={20} aria-hidden="true" />}
+                            </>
+                        ) : (
+                            <span>-</span>
+                        )}
                     </div>
                 </Card>
                 <Card className="p-5">

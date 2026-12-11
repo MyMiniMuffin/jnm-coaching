@@ -18,6 +18,7 @@ function createNeon1Mock() {
     queries.push(text);
     if (text.includes('information_schema.columns')) {
       if (text.includes('coach_api_keys')) return Array.from({ length: 10 }, () => ({}));
+      if (text.includes('plan_push_queue')) return Array.from({ length: 6 }, () => ({}));
       if (text.includes('account_deletion_requests')) return Array.from({ length: 4 }, () => ({}));
       if (text.includes('handled_at')) return [{}];
       if (text.includes('idempotency_key') || text.includes('password_changed_at')) return [{}];
@@ -72,15 +73,15 @@ test('production migrations send separate SQL statements and verify the resultin
   assert.ok(queries.some(query => query.includes('ALTER COLUMN auth DROP NOT NULL')));
 });
 
-test('migration script runs every migration file 003-016 through sql.query', async () => {
+test('migration script runs every migration file 003-017 through sql.query', async () => {
   const { sql, queryCalls } = createNeon1Mock();
   const { failures } = await runScript(source, sql);
   assert.deepEqual(failures, []);
   const migrationsDirectory = path.join(__dirname, '../migrations');
   const files = fs.readdirSync(migrationsDirectory)
-    .filter(name => /^0(0[3-9]|1[0-6])_.*\.sql$/.test(name))
+    .filter(name => /^0(0[3-9]|1[0-7])_.*\.sql$/.test(name))
     .sort();
-  assert.equal(files.length, 14);
+  assert.equal(files.length, 15);
   const expected = files.map(name => fs.readFileSync(path.join(migrationsDirectory, name), 'utf8'));
   assert.deepEqual(queryCalls, expected);
 });

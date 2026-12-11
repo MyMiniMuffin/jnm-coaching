@@ -1,3 +1,5 @@
+import { parsePlan } from './planFormat.js';
+
 const collectionFormat = (type) => type === 'diet' ? 'jnm-diet-plans' : 'jnm-workout-plans';
 
 export const parseNamedPlans = (content, type = 'workout') => {
@@ -25,3 +27,6 @@ export const serializeNamedPlans = (plans, type = 'workout') => JSON.stringify({
     version: 1,
     plans: plans.map(({ id, name, content }) => ({ id, name: name.trim(), content }))
 });
+
+export const hasPlanContent = (content, type = 'workout') =>
+    parseNamedPlans(content, type).some(plan => parsePlan(plan.content, type).sections.length > 0);
