@@ -1,20 +1,21 @@
 import React from 'react';
 import { WarningCircle } from '@phosphor-icons/react';
 import { Button } from './ui';
+import { isChunkLoadError } from '../lib/chunkError';
 
 export class ViewErrorBoundary extends React.Component {
     constructor(props) {
         super(props);
-        this.state = { hasError: false, resetKey: props.resetKey };
+        this.state = { hasError: false, isChunkError: false, resetKey: props.resetKey };
     }
 
-    static getDerivedStateFromError() {
-        return { hasError: true };
+    static getDerivedStateFromError(error) {
+        return { hasError: true, isChunkError: isChunkLoadError(error) };
     }
 
     static getDerivedStateFromProps(props, state) {
         if (props.resetKey !== state.resetKey) {
-            return { hasError: false, resetKey: props.resetKey };
+            return { hasError: false, isChunkError: false, resetKey: props.resetKey };
         }
         return null;
     }
@@ -26,15 +27,26 @@ export class ViewErrorBoundary extends React.Component {
     render() {
         if (!this.state.hasError) return this.props.children;
 
+        const { isChunkError } = this.state;
+
         return (
             <div className="flex flex-col items-center justify-center h-[50vh] text-center px-6">
                 <div className="w-16 h-16 bg-error/10 rounded-xl flex items-center justify-center text-error mb-4">
                     <WarningCircle size={32} aria-hidden="true" />
                 </div>
-                <h2 className="text-xl font-display mb-2">Noe gikk galt</h2>
-                <p className="text-ink-muted text-sm mb-4">Denne visningen ble ikke lastet.</p>
-                <Button size="sm" onClick={() => this.setState({ hasError: false })}>
-                    Prøv igjen
+                <h2 className="text-xl font-display mb-2">
+                    {isChunkError ? 'Appen er oppdatert' : 'Noe gikk galt'}
+                </h2>
+                <p className="text-ink-muted text-sm mb-4">
+                    {isChunkError ? 'Last inn appen på nytt for å fortsette.' : 'Denne visningen ble ikke lastet.'}
+                </p>
+                <Button
+                    size="sm"
+                    onClick={isChunkError
+                        ? () => window.location.reload()
+                        : () => this.setState({ hasError: false, isChunkError: false })}
+                >
+                    {isChunkError ? 'Last inn på nytt' : 'Prøv igjen'}
                 </Button>
             </div>
         );
