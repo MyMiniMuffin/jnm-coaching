@@ -49,8 +49,8 @@ const useReveal = () => {
     return rootRef;
 };
 
-// Følger med på om hero-knappen er synlig, så toppmenyen ikke viser to søk-knapper samtidig.
-const useHeroCtaVisible = () => {
+// Skjul snarveien når søknaden eller hovedknappen allerede er synlig.
+const useVisible = () => {
     const ctaRef = useRef(null);
     const [visible, setVisible] = useState(true);
 
@@ -118,14 +118,14 @@ const ApplicationForm = () => {
                 name="coaching-application"
                 method="POST"
                 onSubmit={handleSubmit}
-                className="border-t border-black/10 pt-10 sm:pt-12"
+                className="lg:border-t lg:border-black/10 lg:pt-12"
             >
                 <input type="hidden" name="form-name" value="coaching-application" />
                 <p className="hidden">
                     <label>Ikke fyll ut dette feltet: <input name="bot-field" /></label>
                 </p>
 
-                <div className="grid gap-x-6 gap-y-7 sm:grid-cols-2">
+                <div className="grid gap-x-6 gap-y-5 sm:grid-cols-2">
                     <div>
                         <label htmlFor="name" className="coaching-label">Navn</label>
                         <input id="name" name="name" type="text" autoComplete="name" required className="coaching-field" />
@@ -169,7 +169,9 @@ const ApplicationForm = () => {
 
 const CoachingLandingPage = () => {
     const rootRef = useReveal();
-    const [heroCtaRef, heroCtaVisible] = useHeroCtaVisible();
+    const [heroCtaRef, heroCtaVisible] = useVisible();
+    const [applicationRef, applicationVisible] = useVisible();
+    const hideShortcut = heroCtaVisible || applicationVisible;
 
     return (
     <div ref={rootRef} className="coaching-page min-h-screen overflow-x-clip bg-white text-ink">
@@ -181,16 +183,16 @@ const CoachingLandingPage = () => {
                     aria-label="JNM Coaching, til toppen"
                 >
                     <img src="/jnm-coaching-logo.svg" alt="" className="h-8 w-8 rounded-lg" />
-                    <span className="text-sm font-semibold tracking-[-0.02em]">JNM Coaching</span>
+                    <span className="text-sm font-semibold tracking-[-0.02em]">JNM<span className="hidden min-[390px]:inline"> Coaching</span></span>
                 </a>
                 <nav className="flex items-center gap-2 sm:gap-3" aria-label="Hovedmeny">
                     {/* "Søk nå" sits left of "Logg inn" so login stays at the edge while the CTA is hidden. */}
                     <a
                         href="#soknad"
                         className="coaching-button coaching-header-cta"
-                        data-hidden={heroCtaVisible || undefined}
-                        aria-hidden={heroCtaVisible || undefined}
-                        tabIndex={heroCtaVisible ? -1 : undefined}
+                        data-hidden={hideShortcut || undefined}
+                        aria-hidden={hideShortcut || undefined}
+                        tabIndex={hideShortcut ? -1 : undefined}
                     >
                         <ButtonIcon /> Søk nå
                     </a>
@@ -241,16 +243,16 @@ const CoachingLandingPage = () => {
                 </div>
             </section>
 
-            <section id="soknad" className="scroll-mt-16 bg-white py-20 sm:py-28">
-                <div className="mx-auto grid max-w-7xl gap-16 px-5 sm:px-8 lg:grid-cols-[0.8fr_1.2fr] lg:gap-24 lg:px-12">
+            <section ref={applicationRef} id="soknad" className="scroll-mt-16 bg-white py-10 sm:py-16 lg:py-28">
+                <div className="mx-auto grid max-w-7xl gap-7 px-5 sm:px-8 lg:grid-cols-[0.8fr_1.2fr] lg:gap-24 lg:px-12">
                     <div data-reveal className="lg:flex lg:flex-col">
                         <h2 className="max-w-lg text-3xl font-display sm:text-4xl">
                             Klar for å starte?
                         </h2>
-                        <p className="mt-6 max-w-md text-lg leading-8 text-black/60">
-                            Send en kort, uforpliktende søknad. Vi vurderer om det passer.
+                        <p className="mt-3 max-w-md text-base leading-7 text-ink-muted lg:mt-6 lg:text-lg">
+                            Fortell litt om målet ditt, så tar jeg kontakt. Søknaden er uforpliktende.
                         </p>
-                        <figure className="coaching-side-photo mt-10">
+                        <figure className="coaching-side-photo mt-10 hidden lg:block">
                             <img
                                 src="/images/barbell-belt.jpg"
                                 width="750"

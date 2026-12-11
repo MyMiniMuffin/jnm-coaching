@@ -358,7 +358,10 @@ test('Playwright: Duo layout across viewports', { timeout: 300_000 }, async (t) 
                     assert.ok(Math.abs(geometry[1].left - geometry[0].left) < 8, 'sections share left edge');
 
                     if (vp.width <= 390) {
-                        const longName = page.getByTestId('plan-exercise-name').filter({ hasText: 'example.com' });
+                        const link = page.getByRole('link', { name: 'Se øvelse' });
+                        await link.waitFor();
+                        assert.equal(await link.getAttribute('href'), LONG_URL);
+                        const longName = page.getByTestId('plan-exercise-name').filter({ has: link });
                         await longName.first().waitFor();
                         const overflow = await longName.first().evaluate((el) => {
                             const parent = el.closest('li') || el.parentElement;
