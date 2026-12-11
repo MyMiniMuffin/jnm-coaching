@@ -183,7 +183,7 @@ const CoachingLandingPage = () => {
                     aria-label="JNM Coaching, til toppen"
                 >
                     <img src="/jnm-coaching-logo.svg" alt="" className="h-8 w-8 rounded-lg" />
-                    <span className="text-sm font-semibold tracking-[-0.02em]">JNM<span className="hidden min-[400px]:inline"> Coaching</span></span>
+                    <span className="text-sm font-semibold tracking-[-0.02em]">JNM<span className="hidden min-[390px]:inline"> Coaching</span></span>
                 </a>
                 <nav className="flex items-center gap-2 sm:gap-3" aria-label="Hovedmeny">
                     {/* "Søk nå" sits left of "Logg inn" so login stays at the edge while the CTA is hidden. */}
