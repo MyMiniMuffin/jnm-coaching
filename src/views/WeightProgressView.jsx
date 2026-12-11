@@ -15,7 +15,7 @@ const EMPTY_CHART = {
     dateTicks: EMPTY_LIST
 };
 
-const WeightProgressView = React.memo(({ checkins = EMPTY_LIST, periods = EMPTY_LIST, onBack }) => {
+const WeightProgressView = React.memo(({ checkins = EMPTY_LIST, periods = EMPTY_LIST, startingWeight, onBack }) => {
     const isRail = useShellRail();
     const [selectedIndex, setSelectedIndex] = useState(null);
     const chartRef = useRef(null);
@@ -138,7 +138,7 @@ const WeightProgressView = React.memo(({ checkins = EMPTY_LIST, periods = EMPTY_
     }, [validCheckins, periodList, reversedCheckins, width, chartLeft, chartRight, chartBottom, chartTop]);
 
     const activePeriod = useMemo(() => periodList.find(p => p.isActive) || null, [periodList]);
-    const totalChange = useMemo(() => computeTotalWeightChange(checkinList, activePeriod), [checkinList, activePeriod]);
+    const totalChange = useMemo(() => computeTotalWeightChange(checkinList, activePeriod, startingWeight), [checkinList, activePeriod, startingWeight]);
 
     if (validCheckins.length === 0) return (
         <div className="flex flex-col items-center justify-center h-[60vh] animate-fade-in" data-testid="weight-progress-view">

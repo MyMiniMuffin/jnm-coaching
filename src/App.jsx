@@ -1969,6 +1969,7 @@ const App = () => {
                             {activeTab === 'dashboard' ? (
                                 showWeightHistory ? (
                                     <WeightProgressView
+                                        startingWeight={currentData.startingWeight}
                                         checkins={currentData.checkins || []}
                                         periods={currentData.periods || []}
                                         onBack={handleCloseWeightHistory}
