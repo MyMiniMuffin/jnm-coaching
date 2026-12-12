@@ -659,10 +659,10 @@ const DashboardView = React.memo(({
 
         const stepsAccuracy = Math.round((stepsHit / checkins.length) * 100);
         const avgAccuracy = Math.round((accuracySum / checkins.length) * 10);
-        const { change: weightChange, latestWeight } = getWeightProgress(checkins, periods, userData.startingWeight);
+        const { change: weightChange, latestWeight } = getWeightProgress(checkins);
 
         return { totalStrength, totalCardio, stepsAccuracy, avgAccuracy, weightChange, latestWeight, totalCheckins: checkins.length, periodCheckins: periodCheckinsCount };
-    }, [checkins, activePeriod, periods, userData.startingWeight]);
+    }, [checkins, activePeriod]);
 
     const handleOpenPlanSettings = useCallback(() => setShowPlanSettings(true), []);
     const handleClosePlanSettings = useCallback(() => setShowPlanSettings(false), []);

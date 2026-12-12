@@ -29,26 +29,19 @@ const compareCheckins = (a, b) => {
     return toTimestamp(a.timestamp) - toTimestamp(b.timestamp);
 };
 
-// Profilvekten oppdateres for hver nye runde. Bare første runde kan
-// angi den opprinnelige startvekten, og eldre innveiinger går foran.
-export const getWeightProgress = (checkins, periods = [], profileStartingWeight = null) => {
+export const weightDividerIndex = (newestFirst, startTimestamp) => {
+    const index = newestFirst.findIndex(entry => entry.timestamp < startTimestamp);
+    return index === -1 ? newestFirst.length : index;
+};
+
+export const getWeightProgress = (checkins) => {
     const measurements = (Array.isArray(checkins) ? checkins : [])
         .filter(entry => parseValidWeight(entry?.weight) !== null)
         .sort(compareCheckins);
     const first = measurements[0];
     const latestWeight = parseValidWeight(measurements.at(-1)?.weight);
-    const rounds = Array.isArray(periods) ? periods.filter(Boolean) : [];
-    const firstRound = rounds.reduce((earliest, round) =>
-        !earliest || normalizeDateKey(round.startDate) < normalizeDateKey(earliest.startDate)
-            ? round : earliest, null);
-    const firstDay = measurementDay(first);
-    const roundDay = normalizeDateKey(firstRound?.startDate);
-    const predatesRounds = Boolean(firstDay && roundDay && firstDay < roundDay);
-    const savedStart = parseValidWeight(firstRound?.startingWeight)
-        ?? (rounds.length <= 1 ? parseValidWeight(profileStartingWeight) : null);
-    const baseline = predatesRounds || savedStart === null ? parseValidWeight(first?.weight) : savedStart;
-    const comparable = measurements.length > 1 || (!predatesRounds && savedStart !== null);
-    const change = latestWeight !== null && comparable
+    const baseline = parseValidWeight(first?.weight);
+    const change = measurements.length > 1
         ? Math.round((latestWeight - baseline) * 10) / 10
         : null;
 
