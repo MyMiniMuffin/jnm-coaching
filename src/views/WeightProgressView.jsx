@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { CaretLeft, TrendUp, TrendDown, Minus } from '@phosphor-icons/react';
 import { Card, Badge, Button, EmptyState, IconButton, PageTitle } from '../components/ui';
 import { formatWeight, formatDateNO } from '../lib/formatters';
-import { getWeightProgress, formatWeightChange } from '../lib/weightChange';
+import { getWeightProgress, formatWeightChange, weightDividerIndex } from '../lib/weightChange';
 import { useShellRail } from '../hooks';
 
 const EMPTY_LIST = [];
@@ -10,12 +10,12 @@ const EMPTY_CHART = {
     points: '',
     chartPoints: EMPTY_LIST,
     periodMarkers: EMPTY_LIST,
-    dividersByEntryId: new Map(),
+    dividersByIndex: new Map(),
     yTicks: EMPTY_LIST,
     dateTicks: EMPTY_LIST
 };
 
-const WeightProgressView = React.memo(({ checkins = EMPTY_LIST, periods = EMPTY_LIST, startingWeight, onBack }) => {
+const WeightProgressView = React.memo(({ checkins = EMPTY_LIST, periods = EMPTY_LIST, onBack }) => {
     const isRail = useShellRail();
     const [selectedIndex, setSelectedIndex] = useState(null);
     const chartRef = useRef(null);
@@ -24,8 +24,8 @@ const WeightProgressView = React.memo(({ checkins = EMPTY_LIST, periods = EMPTY_
     const periodList = Array.isArray(periods) ? periods : EMPTY_LIST;
 
     const { measurements, baseline, change: totalChange } = useMemo(
-        () => getWeightProgress(checkinList, periodList, startingWeight),
-        [checkinList, periodList, startingWeight]
+        () => getWeightProgress(checkinList),
+        [checkinList]
     );
     const validCheckins = useMemo(() => measurements.map(entry => ({
         ...entry,
@@ -52,7 +52,7 @@ const WeightProgressView = React.memo(({ checkins = EMPTY_LIST, periods = EMPTY_
     const chartBottom = height - 38;
 
     // Memoize tunge beregninger (min/max over alle vekter + SVG-koordinater)
-    const { points, chartPoints, periodMarkers, dividersByEntryId, yTicks, dateTicks } = useMemo(() => {
+    const { points, chartPoints, periodMarkers, dividersByIndex, yTicks, dateTicks } = useMemo(() => {
         if (!validCheckins.length) return EMPTY_CHART;
         const weights = validCheckins.map(c => parseFloat(c.weight));
         const lowest = Math.min(...weights);
@@ -116,14 +116,11 @@ const WeightProgressView = React.memo(({ checkins = EMPTY_LIST, periods = EMPTY_
             .filter(period => !Number.isNaN(period.startTimestamp))
             .sort((a, b) => b.startTimestamp - a.startTimestamp);
 
-        const dividersByEntryId = new Map();
+        const dividersByIndex = new Map();
         for (const period of sortedPeriods) {
-            const targetEntry = reversedCheckins.find((entry) => entry.timestamp <= period.startTimestamp);
-            const fallbackEntry = reversedCheckins[reversedCheckins.length - 1];
-            const entryId = targetEntry?.id ?? fallbackEntry?.id;
-            if (!entryId) continue;
-            const existing = dividersByEntryId.get(entryId) || [];
-            dividersByEntryId.set(entryId, [...existing, {
+            const index = weightDividerIndex(reversedCheckins, period.startTimestamp);
+            const existing = dividersByIndex.get(index) || [];
+            dividersByIndex.set(index, [...existing, {
                 id: period.id,
                 label: period.label,
                 shortDate: period.shortDate
@@ -134,7 +131,7 @@ const WeightProgressView = React.memo(({ checkins = EMPTY_LIST, periods = EMPTY_
             points: pts.map(p => `${p.x},${p.y}`).join(' '),
             chartPoints: pts,
             periodMarkers: markers,
-            dividersByEntryId,
+            dividersByIndex,
             yTicks,
             dateTicks
         };
@@ -151,6 +148,16 @@ const WeightProgressView = React.memo(({ checkins = EMPTY_LIST, periods = EMPTY_
     );
 
     const last = validCheckins[validCheckins.length - 1];
+    const renderDividers = index => (dividersByIndex.get(index) || []).map(divider => (
+        <div key={divider.id} className="flex items-center gap-3 px-1 pt-2">
+            <div className="h-px flex-1 bg-accent/30" />
+            <div className="text-xs font-medium text-accent">
+                {divider.label} startet {divider.shortDate}
+            </div>
+            <div className="h-px flex-1 bg-accent/30" />
+        </div>
+    ));
+
     const isDown = totalChange !== null && totalChange < 0;
     const isSame = totalChange === 0;
     const formattedTotalChange = formatWeightChange(totalChange);
@@ -264,19 +271,10 @@ const WeightProgressView = React.memo(({ checkins = EMPTY_LIST, periods = EMPTY_
                 {reversedCheckins.map((entry, i) => {
                     const prev = reversedCheckins[i+1];
                     const change = prev ? (parseFloat(entry.weight) - parseFloat(prev.weight)) : 0;
-                    const dividers = dividersByEntryId.get(entry.id) || [];
 
                     return (
                         <div key={entry.id} className="space-y-2">
-                            {dividers.map(divider => (
-                                <div key={divider.id} className="flex items-center gap-3 px-1 pt-2">
-                                    <div className="h-px flex-1 bg-accent/30" />
-                                    <div className="text-xs font-medium text-accent">
-                                        {divider.label} startet {divider.shortDate}
-                                    </div>
-                                    <div className="h-px flex-1 bg-accent/30" />
-                                </div>
-                            ))}
+                            {renderDividers(i)}
                             <Card className="p-4 flex justify-between items-center">
                                 <div>
                                     <p className="font-medium">{formatDateNO(entry.date)}</p>
@@ -297,6 +295,7 @@ const WeightProgressView = React.memo(({ checkins = EMPTY_LIST, periods = EMPTY_
                         </div>
                     )
                 })}
+                {renderDividers(reversedCheckins.length)}
             </div>
         </div>
     );
