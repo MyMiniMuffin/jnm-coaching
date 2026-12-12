@@ -65,7 +65,7 @@ const NavButton = React.memo(({ item, isActive, onClick, variant }) => {
  * shell: 'narrow' | 'wide' | 'rail'
  * onBack: optional handler for Duo rail top pill (drill-downs)
  */
-const Navigation = React.memo(({ activeTab, setActiveTab, shell = 'narrow', onBack = null }) => {
+const Navigation = React.memo(({ activeTab, setActiveTab, shell = 'narrow', onBack = null, onHome }) => {
     const isWide = shell === 'wide';
     const isRail = shell === 'rail';
     const showBack = isRail && typeof onBack === 'function';
@@ -77,6 +77,15 @@ const Navigation = React.memo(({ activeTab, setActiveTab, shell = 'narrow', onBa
         setActiveTab(id);
         window.scrollTo({ top: 0, behavior: 'auto' });
     }, [activeTab, setActiveTab]);
+
+    const handleHome = () => {
+        if (onHome) {
+            onHome();
+            window.scrollTo({ top: 0, behavior: 'auto' });
+        } else {
+            handleTabClick('dashboard');
+        }
+    };
 
     const handleBack = useCallback(() => {
         if (typeof onBack !== 'function') return;
@@ -120,18 +129,25 @@ const Navigation = React.memo(({ activeTab, setActiveTab, shell = 'narrow', onBa
 
     return (
         <>
-            {/* Desktop / iPad left sidebar — unchanged for non-Duo wide */}
+            {/* Desktop / iPad left sidebar */}
             <aside
                 className={`app-sidebar ${isWide ? 'flex' : 'hidden'}`}
                 aria-label="Hovednavigasjon"
                 data-testid="app-sidebar"
             >
-                <div className="flex items-center gap-3 px-5 pt-6 pb-5">
-                    <img src={APP_ICON} alt="" className="h-10 w-10 rounded-lg" />
-                    <div>
-                        <p className="font-display text-[1.35rem] leading-none text-ink">JNM</p>
-                        <p className="mt-1 text-xs text-ink-muted">Coaching</p>
-                    </div>
+                <div className="px-5 pt-6 pb-5">
+                    <button
+                        type="button"
+                        onClick={handleHome}
+                        aria-label="JNM Coaching – tilbake til forsiden"
+                        className="flex min-h-11 items-center gap-3 rounded-lg text-left text-ink hover:text-accent-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-4"
+                    >
+                        <img src={APP_ICON} alt="" className="h-10 w-10 rounded-lg" />
+                        <span>
+                            <span className="block font-display text-[1.35rem] leading-none">JNM</span>
+                            <span className="mt-1 block text-xs text-ink-muted">Coaching</span>
+                        </span>
+                    </button>
                 </div>
                 <nav className="flex flex-1 flex-col gap-1 px-3">
                     {NAV_ITEMS.map((item) => (
