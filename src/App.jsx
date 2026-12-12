@@ -1930,6 +1930,7 @@ const App = () => {
                 setActiveTab={handleTabChange}
                 shell={shell}
                 onBack={railBackHandler}
+                onHome={currentUser.role === 'coach' ? handleClearClient : undefined}
             />
             <div className={`app-stage ${contentWide ? 'app-stage-wide' : ''}`} data-testid="app-stage">
             {showReauthPrompt && <ReauthPrompt onReauth={handleReauth} />}
