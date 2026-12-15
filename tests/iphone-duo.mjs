@@ -464,6 +464,12 @@ test('native Duo rail: SwiftUI overlay is wired to the web app through jnmRail',
     assert.match(swift, /\.spring\(response: 0\.28, dampingFraction: 1\.0\)/);
     assert.match(swift, /@Environment\(\\\.accessibilityReduceMotion\)/);
     assert.match(swift, /GlassEffectContainer/);
+    // Explicit UIKit press lifecycle (.ended vs .cancelled/.failed), no @GestureState reset flicker, single animated collapse transaction.
+    assert.match(swift, /case \.ended:/);
+    assert.match(swift, /case \.cancelled, \.failed:/);
+    assert.doesNotMatch(swift, /@GestureState|pendingResetSessionId|let isExpanded = isPressing/);
+    assert.doesNotMatch(swift, /\.animation\(motionAnimation,\s*value:\s*isExpanded\)/);
+    assert.match(swift, /interactive:\s*false/);
     // Layout constants ported from the CSS rail.
     assert.match(swift, /capsuleWidth: CGFloat = 58/);
     assert.match(swift, /buttonSize: CGFloat = 48/);

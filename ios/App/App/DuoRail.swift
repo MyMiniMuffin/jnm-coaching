@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import UIKit.UIGestureRecognizerSubclass
 import WebKit
 
 // MARK: - Items
@@ -50,6 +51,7 @@ struct DuoRailMetrics {
     static let expandedTargetItemHeight: CGFloat = 58
     static let expandedLensCornerRadius: CGFloat = 18
     static let expandedShadowMargin: CGFloat = 24
+    static let motionAnimation: Animation = .spring(response: 0.28, dampingFraction: 1.0)
 
     struct ExpandedLayout {
         let itemWidth: CGFloat
@@ -225,18 +227,27 @@ struct DuoRailMetrics {
         return min(max(raw, 0), itemCount - 1)
     }
 
+    var tabsCapsuleRect: CGRect {
+        isExpanded ? expandedCapsuleRect : collapsedCapsuleRect
+    }
+
+    var backButtonRect: CGRect? {
+        guard showsBack else { return nil }
+        let centerX = containerWidth - columnWidth / 2
+        return CGRect(
+            x: centerX - Self.buttonSize / 2,
+            y: topPadding,
+            width: Self.buttonSize,
+            height: Self.buttonSize
+        )
+    }
+
     /// Interactive regions in the rail container's own coordinates (for hit testing).
     var interactiveRects: [CGRect] {
         guard fits else { return [] }
-        var rects: [CGRect] = [isExpanded ? expandedCapsuleRect : collapsedCapsuleRect]
-        if showsBack {
-            let centerX = containerWidth - columnWidth / 2
-            rects.append(CGRect(
-                x: centerX - Self.buttonSize / 2,
-                y: topPadding,
-                width: Self.buttonSize,
-                height: Self.buttonSize
-            ))
+        var rects: [CGRect] = [tabsCapsuleRect]
+        if let backButtonRect {
+            rects.append(backButtonRect)
         }
         return rects
     }
@@ -253,7 +264,8 @@ final class DuoRailModel: ObservableObject {
     @Published var size: CGSize = .zero
     @Published var safeArea: UIEdgeInsets = .zero
     @Published var keyboardTop: CGFloat?
-    var isExpanded = false
+    @Published var isExpanded = false
+    @Published var hoveredId: String?
 
     var onSelect: ((String) -> Void)?
     var onBack: (() -> Void)?
@@ -278,11 +290,16 @@ final class DuoRailModel: ObservableObject {
 /// (the old CSS look: translucent warm white, hairline, soft shadow).
 private struct RailGlass<S: InsettableShape>: ViewModifier {
     let shape: S
+    var interactive = true
 
     func body(content: Content) -> some View {
         #if compiler(>=6.2)
         if #available(iOS 26.0, *) {
-            content.glassEffect(.regular.interactive(), in: shape)
+            if interactive {
+                content.glassEffect(.regular.interactive(), in: shape)
+            } else {
+                content.glassEffect(.regular, in: shape)
+            }
         } else {
             legacy(content)
         }
@@ -355,36 +372,144 @@ private enum DuoRailPalette {
     static let ink = Color(red: 23 / 255, green: 23 / 255, blue: 23 / 255)
 }
 
-// MARK: - SwiftUI view
+// MARK: - Press lifecycle
 
 private struct RailPressSession: Equatable {
+    let startPoint: CGPoint
     let initialId: String
     var hoveredId: String?
     var isScrubbing: Bool
 }
 
-private extension View {
-    @ViewBuilder
-    func onValueChange<V: Equatable>(of value: V, perform action: @escaping (V) -> Void) -> some View {
-        if #available(iOS 17.0, *) {
-            onChange(of: value) { _, newValue in action(newValue) }
-        } else {
-            onChange(of: value, perform: action)
+private struct RailPressTransition: Equatable {
+    let didChange: Bool
+    let selectedId: String?
+}
+
+private struct RailPressState: Equatable {
+    static let scrubThresholdSquared: CGFloat = 100
+
+    private(set) var session: RailPressSession?
+    var isExpanded: Bool { session != nil }
+    var hoveredId: String? { session?.hoveredId }
+
+    mutating func begin(at point: CGPoint, metrics m: DuoRailMetrics, items: [DuoRailItem]) -> RailPressTransition {
+        guard let id = itemId(at: point, expanded: false, metrics: m, items: items) else {
+            return RailPressTransition(didChange: false, selectedId: nil)
         }
+        let next = RailPressSession(startPoint: point, initialId: id, hoveredId: id, isScrubbing: false)
+        let didChange = session != next
+        session = next
+        return RailPressTransition(didChange: didChange, selectedId: nil)
+    }
+
+    mutating func move(to point: CGPoint, metrics m: DuoRailMetrics, items: [DuoRailItem]) -> RailPressTransition {
+        guard var current = session else {
+            return RailPressTransition(didChange: false, selectedId: nil)
+        }
+        if !current.isScrubbing && hasExceededScrubThreshold(from: current.startPoint, to: point) {
+            current.isScrubbing = true
+        }
+        if current.isScrubbing {
+            current.hoveredId = itemId(at: point, expanded: true, metrics: m, items: items)
+        }
+        guard current != session else {
+            return RailPressTransition(didChange: false, selectedId: nil)
+        }
+        session = current
+        return RailPressTransition(didChange: true, selectedId: nil)
+    }
+
+    mutating func end(at point: CGPoint, metrics m: DuoRailMetrics, items: [DuoRailItem]) -> RailPressTransition {
+        guard let current = session else {
+            return RailPressTransition(didChange: false, selectedId: nil)
+        }
+        session = nil
+        let scrubbed = current.isScrubbing || hasExceededScrubThreshold(from: current.startPoint, to: point)
+        let targetId: String? = scrubbed
+            ? itemId(at: point, expanded: true, metrics: m, items: items)
+            : current.initialId
+        return RailPressTransition(didChange: true, selectedId: targetId)
+    }
+
+    mutating func cancel() -> RailPressTransition {
+        guard session != nil else {
+            return RailPressTransition(didChange: false, selectedId: nil)
+        }
+        session = nil
+        return RailPressTransition(didChange: true, selectedId: nil)
+    }
+
+    private func hasExceededScrubThreshold(from start: CGPoint, to point: CGPoint) -> Bool {
+        let dx = point.x - start.x
+        let dy = point.y - start.y
+        return (dx * dx + dy * dy) >= Self.scrubThresholdSquared
+    }
+
+    private func itemId(at point: CGPoint, expanded: Bool, metrics m: DuoRailMetrics, items: [DuoRailItem]) -> String? {
+        guard let index = m.itemIndex(at: point, expanded: expanded),
+              items.indices.contains(index)
+        else { return nil }
+        return items[index].id
     }
 }
 
-struct DuoRailView: View {
-    private static let coordinateSpaceName = "duo-rail"
-    private static let scrubThresholdSquared: CGFloat = 100
+/// Reports touch-down synchronously and separates `.ended` from `.cancelled`.
+private final class ImmediatePressGestureRecognizer: UIGestureRecognizer {
+    private var trackedTouch: UITouch?
 
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+        super.touchesBegan(touches, with: event)
+        if trackedTouch == nil {
+            trackedTouch = touches.first
+        }
+        for touch in touches where touch !== trackedTouch {
+            ignore(touch, for: event)
+        }
+        if state == .possible, trackedTouch != nil {
+            state = .began
+        }
+    }
+
+    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
+        super.touchesMoved(touches, with: event)
+        guard let trackedTouch, touches.contains(trackedTouch) else { return }
+        state = .changed
+    }
+
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
+        super.touchesEnded(touches, with: event)
+        guard let trackedTouch, touches.contains(trackedTouch) else { return }
+        state = .ended
+    }
+
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) {
+        super.touchesCancelled(touches, with: event)
+        guard let trackedTouch, touches.contains(trackedTouch) else { return }
+        state = .cancelled
+    }
+
+    override func location(in view: UIView?) -> CGPoint {
+        if let trackedTouch {
+            return trackedTouch.location(in: view)
+        }
+        return super.location(in: view)
+    }
+
+    override func reset() {
+        super.reset()
+        trackedTouch = nil
+    }
+}
+
+// MARK: - SwiftUI view
+
+struct DuoRailView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ObservedObject var model: DuoRailModel
-    @GestureState private var isPressing = false
-    @State private var pressSession: RailPressSession?
 
     private var motionAnimation: Animation? {
-        reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 1.0)
+        reduceMotion ? nil : DuoRailMetrics.motionAnimation
     }
 
     var body: some View {
@@ -401,17 +526,10 @@ struct DuoRailView: View {
         .padding(.bottom, m.bottomPadding)
         .padding(.trailing, m.capsuleTrailingMargin)
         .frame(width: m.containerWidth, height: m.availableHeight, alignment: .topTrailing)
-        .coordinateSpace(name: Self.coordinateSpaceName)
         .opacity(model.isShown ? 1 : 0)
         .allowsHitTesting(model.isShown)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: model.isShown)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: model.showsBack)
-        .onValueChange(of: isPressing) { pressing in
-            model.isExpanded = pressing
-            if !pressing {
-                pressSession = nil
-            }
-        }
         // Fixed-size content is centred inside the safe-area rect, which shifted the
         // rail ~(left - right inset)/2 into the page. A flexible root lets
         // ignoresSafeArea hand it the full column, so all padding above is exact.
@@ -438,8 +556,8 @@ struct DuoRailView: View {
     }
 
     private func tabs(_ m: DuoRailMetrics) -> some View {
+        let isExpanded = model.isExpanded
         let expanded = m.expandedLayout
-        let isExpanded = isPressing
         let itemWidth = isExpanded ? expanded.itemWidth : DuoRailMetrics.buttonSize
         let itemHeight = isExpanded ? expanded.itemHeight : DuoRailMetrics.buttonSize
         let tabGap = isExpanded ? expanded.tabGap : m.tabGap
@@ -452,7 +570,7 @@ struct DuoRailView: View {
 
         let activeIndex = model.items.firstIndex { $0.id == model.activeId }
         let hoveredIndex = isExpanded
-            ? pressSession?.hoveredId.flatMap { id in model.items.firstIndex { $0.id == id } }
+            ? model.hoveredId.flatMap { id in model.items.firstIndex { $0.id == id } }
             : nil
         let lensIndex = hoveredIndex ?? activeIndex
         let highlightedId = lensIndex.map { model.items[$0].id }
@@ -469,7 +587,6 @@ struct DuoRailView: View {
                         tabButton(
                             item,
                             isHighlighted: item.id == highlightedId,
-                            isExpanded: isExpanded,
                             expanded: expanded,
                             itemWidth: itemWidth,
                             itemHeight: itemHeight,
@@ -479,11 +596,12 @@ struct DuoRailView: View {
                 }
             }
             .padding(capsuleInset)
-            .modifier(RailGlass(shape: RoundedRectangle(cornerRadius: capsuleCornerRadius, style: .continuous)))
-            .animation(motionAnimation, value: isExpanded)
+            .modifier(RailGlass(
+                shape: RoundedRectangle(cornerRadius: capsuleCornerRadius, style: .continuous),
+                interactive: false
+            ))
         }
-        .contentShape(RoundedRectangle(cornerRadius: capsuleCornerRadius, style: .continuous))
-        .highPriorityGesture(tabGesture(m))
+        .allowsHitTesting(false)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Hovednavigasjon")
     }
@@ -491,13 +609,13 @@ struct DuoRailView: View {
     private func tabButton(
         _ item: DuoRailItem,
         isHighlighted: Bool,
-        isExpanded: Bool,
         expanded: DuoRailMetrics.ExpandedLayout,
         itemWidth: CGFloat,
         itemHeight: CGFloat,
         cornerRadius: CGFloat
     ) -> some View {
         let isActive = item.id == model.activeId
+        let isExpanded = model.isExpanded
         return Button {
             model.onSelect?(item.id)
         } label: {
@@ -517,7 +635,7 @@ struct DuoRailView: View {
                 }
             }
             .foregroundColor(isHighlighted ? DuoRailPalette.accent : DuoRailPalette.inkMuted)
-            .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: isHighlighted)
+            .animation(motionAnimation, value: isHighlighted)
             .frame(width: itemWidth, height: itemHeight)
             .contentShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
         }
@@ -525,81 +643,6 @@ struct DuoRailView: View {
         .accessibilityLabel(item.label)
         .accessibilityAddTraits(isActive ? .isSelected : [])
         .accessibilityIdentifier("duo-rail-\(item.id)")
-    }
-
-    private func tabGesture(_ m: DuoRailMetrics) -> some Gesture {
-        DragGesture(minimumDistance: 0, coordinateSpace: .named(Self.coordinateSpaceName))
-            .updating($isPressing) { _, state, _ in
-                if !state { state = true }
-            }
-            .onChanged { value in
-                handlePressChanged(value, metrics: m)
-            }
-            .onEnded { value in
-                handlePressEnded(value, metrics: m)
-            }
-    }
-
-    private func handlePressChanged(_ value: DragGesture.Value, metrics m: DuoRailMetrics) {
-        if pressSession == nil {
-            guard let index = m.itemIndex(at: value.startLocation, expanded: false),
-                  model.items.indices.contains(index)
-            else { return }
-            let id = model.items[index].id
-            pressSession = RailPressSession(initialId: id, hoveredId: id, isScrubbing: false)
-        }
-
-        guard var session = pressSession else { return }
-        let dx = value.translation.width
-        let dy = value.translation.height
-        if !session.isScrubbing && (dx * dx + dy * dy) >= Self.scrubThresholdSquared {
-            session.isScrubbing = true
-        }
-        if session.isScrubbing {
-            if let index = m.itemIndex(at: value.location, expanded: true),
-               model.items.indices.contains(index) {
-                session.hoveredId = model.items[index].id
-            } else {
-                session.hoveredId = nil
-            }
-        }
-        if session != pressSession {
-            pressSession = session
-        }
-    }
-
-    private func handlePressEnded(_ value: DragGesture.Value, metrics m: DuoRailMetrics) {
-        let session = pressSession
-        pressSession = nil
-
-        let targetId: String?
-        if let session {
-            if session.isScrubbing {
-                if let index = m.itemIndex(at: value.location, expanded: true),
-                   model.items.indices.contains(index) {
-                    targetId = model.items[index].id
-                } else {
-                    targetId = nil
-                }
-            } else {
-                targetId = session.initialId
-            }
-        } else {
-            let dx = value.translation.width
-            let dy = value.translation.height
-            let scrubbed = (dx * dx + dy * dy) >= Self.scrubThresholdSquared
-            let point = scrubbed ? value.location : value.startLocation
-            if let index = m.itemIndex(at: point, expanded: scrubbed),
-               model.items.indices.contains(index) {
-                targetId = model.items[index].id
-            } else {
-                targetId = nil
-            }
-        }
-
-        if let targetId {
-            model.onSelect?(targetId)
-        }
     }
 }
 
@@ -636,13 +679,15 @@ private final class WeakScriptMessageHandler: NSObject, WKScriptMessageHandler {
 /// web → native   webkit.messageHandlers.jnmRail.postMessage({type:'state', ...})
 /// native → web   window 'jnm:rail' CustomEvent {action:'select'|'back', id?}
 /// ```
-final class DuoRailController: NSObject, WKScriptMessageHandler {
+final class DuoRailController: NSObject, WKScriptMessageHandler, UIGestureRecognizerDelegate {
     static let handlerName = "jnmRail"
     private static let maxItems = 8
 
     private let model: DuoRailModel
     private let container = DuoRailContainerView()
     private let host: UIHostingController<DuoRailView>
+    private let pressRecognizer = ImmediatePressGestureRecognizer()
+    private var pressState = RailPressState()
     private weak var parent: UIViewController?
     private weak var webView: WKWebView?
     private let haptics = UIImpactFeedbackGenerator(style: .light)
@@ -687,6 +732,10 @@ final class DuoRailController: NSObject, WKScriptMessageHandler {
         container.addSubview(host.view)
         host.view.frame = container.bounds
         host.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        pressRecognizer.addTarget(self, action: #selector(handlePress(_:)))
+        pressRecognizer.delegate = self
+        pressRecognizer.delaysTouchesEnded = false
+        container.addGestureRecognizer(pressRecognizer)
         parent.view.addSubview(container)
         host.didMove(toParent: parent)
 
@@ -722,6 +771,12 @@ final class DuoRailController: NSObject, WKScriptMessageHandler {
             width: m.containerWidth,
             height: bounds.height
         )
+        if pressRecognizer.isEnabled != model.isShown {
+            pressRecognizer.isEnabled = model.isShown
+        }
+        if !model.isShown {
+            applyPressTransition(pressState.cancel())
+        }
         container.isHidden = !model.isShown
         view.bringSubviewToFront(container)
 
@@ -740,6 +795,65 @@ final class DuoRailController: NSObject, WKScriptMessageHandler {
                 if (root.getAttribute('data-duo-rail-space') !== space) root.setAttribute('data-duo-rail-space', space);
             })();
             """, completionHandler: nil)
+    }
+
+    // MARK: press gesture
+
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        guard gestureRecognizer === pressRecognizer,
+              model.isShown,
+              gestureRecognizer.state == .possible
+        else { return false }
+        let point = touch.location(in: container)
+        let m = model.metrics
+        if let backRect = m.backButtonRect, backRect.contains(point) {
+            return false
+        }
+        return m.tabsCapsuleRect.insetBy(dx: -4, dy: -4).contains(point)
+    }
+
+    @objc private func handlePress(_ recognizer: ImmediatePressGestureRecognizer) {
+        let point = recognizer.location(in: container)
+        let m = model.metrics
+        let transition: RailPressTransition
+        switch recognizer.state {
+        case .began:
+            transition = pressState.begin(at: point, metrics: m, items: model.items)
+        case .changed:
+            transition = pressState.move(to: point, metrics: m, items: model.items)
+        case .ended:
+            transition = pressState.end(at: point, metrics: m, items: model.items)
+        case .cancelled, .failed:
+            transition = pressState.cancel()
+        default:
+            return
+        }
+        applyPressTransition(transition)
+    }
+
+    private func applyPressTransition(_ transition: RailPressTransition) {
+        guard transition.didChange else { return }
+        let nextHovered = pressState.hoveredId
+        let nextExpanded = pressState.isExpanded
+        guard transition.selectedId != nil
+            || model.hoveredId != nextHovered
+            || model.isExpanded != nextExpanded
+        else { return }
+
+        let animation: Animation? = UIAccessibility.isReduceMotionEnabled
+            ? nil
+            : DuoRailMetrics.motionAnimation
+        withAnimation(animation) {
+            if let selectedId = transition.selectedId {
+                select(selectedId)
+            }
+            if model.hoveredId != nextHovered {
+                model.hoveredId = nextHovered
+            }
+            if model.isExpanded != nextExpanded {
+                model.isExpanded = nextExpanded
+            }
+        }
     }
 
     // MARK: keyboard
