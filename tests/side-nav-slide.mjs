@@ -98,6 +98,7 @@ async function readNavState(page, navSelector) {
         if (!nav) return null;
         const buttons = [...nav.querySelectorAll('button')];
         const activeButton = buttons.find((b) => b.getAttribute('aria-current') === 'page') || null;
+        const inactiveButton = buttons.find((b) => b.getAttribute('aria-current') !== 'page') || null;
 
         const indicators = [...nav.querySelectorAll('*')].filter((el) => {
             if (el.closest('button')) return false;
@@ -129,12 +130,22 @@ async function readNavState(page, navSelector) {
         return {
             indicatorCount: indicators.length,
             indicatorRect: toRect(indicators[0] || null),
+            activeIndex: buttons.indexOf(activeButton),
             activeRect: toRect(activeButton),
             activeButtonBg: activeButton ? getComputedStyle(activeButton).backgroundColor : null,
+            inactiveButtonBg: inactiveButton ? getComputedStyle(inactiveButton).backgroundColor : null,
+            buttonBgs: buttons.map((b) => getComputedStyle(b).backgroundColor),
             buttonAboveIndicator,
             buttonRects: buttons.map((b) => toRect(b)),
         };
     }, navSelector);
+}
+
+function isOpaqueColor(color) {
+    if (!color) return false;
+    const rgba = color.match(/^rgba?\(\s*\d+\s*,\s*\d+\s*,\s*\d+(?:\s*,\s*([\d.]+))?\s*\)$/);
+    if (!rgba) return false;
+    return rgba[1] === undefined || Number.parseFloat(rgba[1]) === 1;
 }
 
 function assertAligned(indicatorRect, targetRect, label) {
@@ -198,12 +209,14 @@ const SURFACES = [
         navSelector: '[data-testid="app-rail"] nav',
         viewport: { width: 430, height: 932 },
         duo: true,
+        hasTouch: false,
     },
     {
-        name: 'Desktop/iPad sidebar',
+        name: 'iPad sidebar',
         navSelector: '[data-testid="app-sidebar"] nav',
-        viewport: { width: 1280, height: 800 },
+        viewport: { width: 1024, height: 768 },
         duo: false,
+        hasTouch: true,
     },
 ];
 
@@ -236,6 +249,7 @@ test('Playwright: side navigation active indicator slides vertically', { timeout
                 const context = await browser.newContext({
                     viewport: surface.viewport,
                     deviceScaleFactor: 1,
+                    hasTouch: surface.hasTouch,
                 });
                 const page = await context.newPage();
                 try {
@@ -307,6 +321,7 @@ test('Playwright: side navigation active indicator slides vertically', { timeout
                 const context = await browser.newContext({
                     viewport: surface.viewport,
                     deviceScaleFactor: 1,
+                    hasTouch: surface.hasTouch,
                     reducedMotion: 'reduce',
                 });
                 const page = await context.newPage();
@@ -333,6 +348,36 @@ test('Playwright: side navigation active indicator slides vertically', { timeout
                 }
             });
         }
+
+        await t.test('Desktop sidebar (fine pointer): no sliding indicator, active button paints its own background', async () => {
+            const context = await browser.newContext({
+                viewport: { width: 1440, height: 900 },
+                deviceScaleFactor: 1,
+            });
+            const page = await context.newPage();
+            const navSelector = '[data-testid="app-sidebar"] nav';
+            try {
+                await openApp(page, base, { duo: false });
+
+                const initial = await readNavState(page, navSelector);
+                assert.equal(initial.indicatorCount, 0, 'no sidebar indicator visible on desktop');
+                assert.equal(initial.activeIndex, 0, 'first item active initially');
+                assert.equal(isOpaqueColor(initial.activeButtonBg), true, `active button paints opaque background, got ${initial.activeButtonBg}`);
+                assert.notEqual(initial.activeButtonBg, initial.inactiveButtonBg, 'active button background differs from inactive');
+
+                await page.locator(`${navSelector} button`).nth(4).click();
+                await page.waitForTimeout(350);
+
+                const after = await readNavState(page, navSelector);
+                assert.equal(after.indicatorCount, 0, 'no sidebar indicator visible after switching item');
+                assert.equal(after.activeIndex, 4, 'clicked item is now active');
+                assert.equal(isOpaqueColor(after.activeButtonBg), true, `new active button paints opaque background, got ${after.activeButtonBg}`);
+                assert.notEqual(after.activeButtonBg, after.inactiveButtonBg, 'new active button background differs from inactive');
+                assert.equal(after.buttonBgs[0], after.inactiveButtonBg, 'previous active button returned to inactive background');
+            } finally {
+                await context.close();
+            }
+        });
     } finally {
         if (browser) await browser.close();
         await preview.stop();

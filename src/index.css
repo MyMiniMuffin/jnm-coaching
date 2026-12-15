@@ -565,7 +565,27 @@ html[data-shell="wide"] .app-sidebar {
 }
 
 .app-sidebar-indicator {
+    display: none;
     height: calc((100% - (var(--nav-count) - 1) * 0.25rem) / var(--nav-count));
+}
+
+@media (hover: none) and (pointer: coarse) {
+    .app-sidebar-indicator {
+        display: block;
+    }
+
+    .app-sidebar nav button {
+        position: relative;
+        z-index: 10;
+    }
+
+    .app-sidebar nav button[aria-current="page"] {
+        background-color: transparent;
+    }
+
+    .app-sidebar nav button[aria-current="page"]:not(:focus-visible) {
+        box-shadow: none;
+    }
 }
 
 html[data-shell="wide"] .app-stage {
