@@ -564,6 +564,30 @@ html[data-shell="wide"] .app-sidebar {
     border-right: 1px solid rgba(23, 23, 23, 0.08);
 }
 
+.app-sidebar-indicator {
+    display: none;
+    height: calc((100% - (var(--nav-count) - 1) * 0.25rem) / var(--nav-count));
+}
+
+@media (hover: none) and (pointer: coarse) {
+    .app-sidebar-indicator {
+        display: block;
+    }
+
+    .app-sidebar nav button {
+        position: relative;
+        z-index: 10;
+    }
+
+    .app-sidebar nav button[aria-current="page"] {
+        background-color: transparent;
+    }
+
+    .app-sidebar nav button[aria-current="page"]:not(:focus-visible) {
+        box-shadow: none;
+    }
+}
+
 html[data-shell="wide"] .app-stage {
     flex: 1;
     min-width: 0;
@@ -788,7 +812,22 @@ html[data-shell="rail"] .app-rail-btn > svg {
 }
 
 html[data-shell="rail"] .app-rail-tabs {
+    --rail-pad: 0.25rem;
+    --rail-gap: 0.125rem;
+    position: relative;
     margin-top: auto;
+    gap: var(--rail-gap);
+    padding: var(--rail-pad);
+}
+
+html[data-shell="rail"] .app-rail-indicator {
+    position: absolute;
+    top: var(--rail-pad);
+    left: 0;
+    right: 0;
+    margin-inline: auto;
+    width: 3rem;
+    height: 3rem;
 }
 
 /* Clear content under the rail; hide phone bottom nav + desktop sidebar. */
@@ -859,6 +898,8 @@ html[data-shell="rail"] .app-stage {
     }
 
     html[data-shell="rail"] .app-rail-tabs {
+        --rail-pad: 0.125rem;
+        --rail-gap: 0px;
         gap: 0;
         padding: 0.125rem;
     }
