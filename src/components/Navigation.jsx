@@ -17,9 +17,9 @@ const NavButton = React.memo(({ item, isActive, onClick, variant }) => {
                 type="button"
                 onClick={() => onClick(item.id)}
                 aria-current={isActive ? 'page' : undefined}
-                className={`flex min-h-11 w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition-[background-color,color,box-shadow] duration-base ease-out-expo focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+                className={`relative z-10 flex min-h-11 w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition-colors duration-base ease-out-expo focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                     isActive
-                        ? 'bg-white text-ink font-semibold shadow-sm ring-1 ring-surface-200'
+                        ? 'text-ink font-semibold'
                         : 'text-ink-muted font-medium hover:bg-white/70 hover:text-ink'
                 }`}
             >
@@ -36,9 +36,9 @@ const NavButton = React.memo(({ item, isActive, onClick, variant }) => {
                 onClick={() => onClick(item.id)}
                 aria-label={item.label}
                 aria-current={isActive ? 'page' : undefined}
-                className={`app-rail-btn rounded-full transition-[background-color,color,box-shadow] duration-base ease-out-expo focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+                className={`app-rail-btn relative z-10 rounded-full transition-colors duration-base ease-out-expo focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                     isActive
-                        ? 'bg-white text-accent-hover shadow-sm ring-1 ring-surface-200/70'
+                        ? 'text-accent-hover'
                         : 'text-ink-muted hover:bg-white/60 hover:text-ink'
                 }`}
             >
@@ -126,6 +126,12 @@ const Navigation = React.memo(({ activeTab, setActiveTab, shell = 'narrow', onBa
 
     const activeIndex = NAV_ITEMS.findIndex(item => item.id === activeTab);
     const pillStyle = { transform: `translateX(${activeIndex * 100}%)` };
+    const sidebarPillStyle = {
+        transform: `translateY(calc(${activeIndex * 100}% + ${activeIndex * 0.25}rem))`,
+    };
+    const railPillStyle = {
+        transform: `translateY(calc(${activeIndex * 100}% + ${activeIndex} * var(--rail-gap)))`,
+    };
 
     return (
         <>
@@ -149,16 +155,28 @@ const Navigation = React.memo(({ activeTab, setActiveTab, shell = 'narrow', onBa
                         </span>
                     </button>
                 </div>
-                <nav className="flex flex-1 flex-col gap-1 px-3">
-                    {NAV_ITEMS.map((item) => (
-                        <NavButton
-                            key={item.id}
-                            item={item}
-                            isActive={activeTab === item.id}
-                            onClick={handleTabClick}
-                            variant="sidebar"
-                        />
-                    ))}
+                <nav className="flex-1 px-3">
+                    <div
+                        className="relative grid auto-rows-fr gap-1"
+                        style={{ '--nav-count': NAV_ITEMS.length }}
+                    >
+                        {activeIndex >= 0 && (
+                            <div
+                                aria-hidden="true"
+                                className="app-sidebar-indicator pointer-events-none absolute inset-x-0 top-0 rounded-xl bg-white shadow-sm ring-1 ring-surface-200 transition-transform duration-slow ease-out-expo"
+                                style={sidebarPillStyle}
+                            />
+                        )}
+                        {NAV_ITEMS.map((item) => (
+                            <NavButton
+                                key={item.id}
+                                item={item}
+                                isActive={activeTab === item.id}
+                                onClick={handleTabClick}
+                                variant="sidebar"
+                            />
+                        ))}
+                    </div>
                 </nav>
             </aside>
 
@@ -194,6 +212,13 @@ const Navigation = React.memo(({ activeTab, setActiveTab, shell = 'narrow', onBa
                         </div>
                     )}
                     <nav className="app-rail-pill app-rail-tabs" aria-label="Hovednavigasjon">
+                        {activeIndex >= 0 && (
+                            <div
+                                aria-hidden="true"
+                                className="app-rail-indicator pointer-events-none rounded-full bg-white shadow-sm ring-1 ring-surface-200/70 transition-transform duration-slow ease-out-expo"
+                                style={railPillStyle}
+                            />
+                        )}
                         {NAV_ITEMS.map((item) => (
                             <NavButton
                                 key={item.id}
