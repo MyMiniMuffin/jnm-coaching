@@ -46,12 +46,35 @@ struct DuoRailMetrics {
     static let capsuleWidth: CGFloat = 58 // 3rem + 0.5rem + 2px
     static let minColumnWidth: CGFloat = capsuleWidth + 12 // + 0.75rem
     static let unfoldedMinWidth: CGFloat = 700
+    static let expandedItemWidth: CGFloat = 68
+    static let expandedTargetItemHeight: CGFloat = 58
+    static let expandedLensCornerRadius: CGFloat = 18
+    static let expandedShadowMargin: CGFloat = 24
+
+    struct ExpandedLayout {
+        let itemWidth: CGFloat
+        let itemHeight: CGFloat
+        let tabGap: CGFloat
+        let capsuleInset: CGFloat
+        let iconSize: CGFloat
+        let labelSize: CGFloat
+        let contentSpacing: CGFloat
+
+        var capsuleWidth: CGFloat { itemWidth + capsuleInset * 2 }
+        var step: CGFloat { itemHeight + tabGap }
+
+        func capsuleHeight(itemCount: Int) -> CGFloat {
+            let n = CGFloat(max(itemCount, 0))
+            return n * itemHeight + max(n - 1, 0) * tabGap + capsuleInset * 2
+        }
+    }
 
     var size: CGSize
     var safeArea: UIEdgeInsets
     var keyboardTop: CGFloat?
     var itemCount: Int
     var showsBack: Bool
+    var isExpanded: Bool = false
 
     /// Folded landscape (`max-height: 500px` + landscape) — everything tightens.
     var isCompact: Bool { size.height <= 500 && size.width > size.height }
@@ -98,21 +121,116 @@ struct DuoRailMetrics {
         topPadding + (showsBack ? Self.buttonSize + stackGap : 0) + tabsHeight + bottomPadding
     }
 
+    var collapsedCapsuleWidth: CGFloat { Self.buttonSize + capsuleInset * 2 }
+    var capsuleTrailingMargin: CGFloat { max(0, (columnWidth - collapsedCapsuleWidth) / 2) }
+
+    var maxTabsHeight: CGFloat {
+        max(0, availableHeight - topPadding - (showsBack ? Self.buttonSize + stackGap : 0) - bottomPadding)
+    }
+
+    var expandedLayout: ExpandedLayout {
+        let n = max(itemCount, 1)
+        let gaps = max(n - 1, 0)
+        let baseInset = capsuleInset
+        let baseGap = tabGap
+        let baseHeight = Self.buttonSize
+        let baseTotal = CGFloat(n) * baseHeight + CGFloat(gaps) * baseGap + baseInset * 2
+        var remaining = max(0, maxTabsHeight - baseTotal)
+
+        let targetInset: CGFloat = isCompact ? 4 : 6
+        let extraInset = min(max(0, targetInset - baseInset), floor(remaining / 2))
+        let inset = baseInset + extraInset
+        remaining -= extraInset * 2
+
+        let minGapBoost: CGFloat = gaps > 0 ? min(2, floor(remaining / CGFloat(gaps))) : 0
+        var gap = baseGap + minGapBoost
+        remaining -= minGapBoost * CGFloat(gaps)
+
+        let extraHeight = min(
+            max(0, Self.expandedTargetItemHeight - baseHeight),
+            floor(remaining / CGFloat(n))
+        )
+        let height = baseHeight + extraHeight
+        remaining -= extraHeight * CGFloat(n)
+
+        let targetGap: CGFloat = isCompact ? 4 : 6
+        if gaps > 0, gap < targetGap {
+            let moreGap = min(targetGap - gap, floor(remaining / CGFloat(gaps)))
+            gap += moreGap
+        }
+
+        let tight = height < 54
+        return ExpandedLayout(
+            itemWidth: Self.expandedItemWidth,
+            itemHeight: height,
+            tabGap: gap,
+            capsuleInset: inset,
+            iconSize: tight ? 19 : 21,
+            labelSize: tight ? 10 : 11,
+            contentSpacing: tight ? 2 : 3
+        )
+    }
+
+    /// Wide enough to hold the expanded capsule and its glass/shadow without clipping.
+    var containerWidth: CGFloat {
+        let needed = max(
+            columnWidth,
+            capsuleTrailingMargin + expandedLayout.capsuleWidth + Self.expandedShadowMargin
+        )
+        let limit = max(0, size.width - nudge)
+        return size.width > 0 ? min(limit, needed) : needed
+    }
+
     /// Nothing is clipped or scrolled: if it does not fit (landscape + keyboard) it hides.
     var fits: Bool { availableHeight >= requiredHeight }
 
-    /// Interactive regions in the rail column's own coordinates (for hit testing).
+    var collapsedCapsuleRect: CGRect {
+        let width = collapsedCapsuleWidth
+        let height = tabsHeight
+        return CGRect(
+            x: containerWidth - capsuleTrailingMargin - width,
+            y: availableHeight - bottomPadding - height,
+            width: width,
+            height: height
+        )
+    }
+
+    var expandedCapsuleRect: CGRect {
+        let expanded = expandedLayout
+        let width = expanded.capsuleWidth
+        let height = expanded.capsuleHeight(itemCount: itemCount)
+        return CGRect(
+            x: containerWidth - capsuleTrailingMargin - width,
+            y: availableHeight - bottomPadding - height,
+            width: width,
+            height: height
+        )
+    }
+
+    func itemIndex(at point: CGPoint, expanded: Bool) -> Int? {
+        guard itemCount > 0 else { return nil }
+        let rect = expanded ? expandedCapsuleRect : collapsedCapsuleRect
+        let hitBounds = expanded
+            ? rect.insetBy(dx: -44, dy: -32)
+            : rect.insetBy(dx: -8, dy: -8)
+        guard hitBounds.contains(point) else { return nil }
+
+        let inset = expanded ? expandedLayout.capsuleInset : capsuleInset
+        let gap = expanded ? expandedLayout.tabGap : tabGap
+        let step = expanded ? expandedLayout.step : Self.buttonSize + tabGap
+        guard step > 0 else { return nil }
+
+        let dy = point.y - (rect.minY + inset)
+        let raw = Int(floor((dy + gap / 2) / step))
+        return min(max(raw, 0), itemCount - 1)
+    }
+
+    /// Interactive regions in the rail container's own coordinates (for hit testing).
     var interactiveRects: [CGRect] {
         guard fits else { return [] }
-        var rects: [CGRect] = []
-        let centerX = columnWidth / 2
-        rects.append(CGRect(
-            x: centerX - Self.capsuleWidth / 2,
-            y: availableHeight - bottomPadding - tabsHeight,
-            width: Self.capsuleWidth,
-            height: tabsHeight
-        ))
+        var rects: [CGRect] = [isExpanded ? expandedCapsuleRect : collapsedCapsuleRect]
         if showsBack {
+            let centerX = containerWidth - columnWidth / 2
             rects.append(CGRect(
                 x: centerX - Self.buttonSize / 2,
                 y: topPadding,
@@ -135,6 +253,7 @@ final class DuoRailModel: ObservableObject {
     @Published var size: CGSize = .zero
     @Published var safeArea: UIEdgeInsets = .zero
     @Published var keyboardTop: CGFloat?
+    var isExpanded = false
 
     var onSelect: ((String) -> Void)?
     var onBack: (() -> Void)?
@@ -145,7 +264,8 @@ final class DuoRailModel: ObservableObject {
             safeArea: safeArea,
             keyboardTop: keyboardTop,
             itemCount: items.count,
-            showsBack: showsBack
+            showsBack: showsBack,
+            isExpanded: isExpanded
         )
     }
 
@@ -197,14 +317,20 @@ private struct RailGlassContainer<Content: View>: View {
     }
 }
 
-/// The sliding selection: a glass lens on iOS 26+, a white disc before that.
+/// The sliding selection: a glass lens on iOS 26+, a white pill before that.
 private struct RailSelectionLens: View {
+    var cornerRadius: CGFloat = DuoRailMetrics.buttonSize / 2
+
+    private var shape: RoundedRectangle {
+        RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+    }
+
     var body: some View {
         #if compiler(>=6.2)
         if #available(iOS 26.0, *) {
-            Circle()
+            shape
                 .fill(Color.clear)
-                .glassEffect(.regular.tint(DuoRailPalette.accent.opacity(0.18)), in: Circle())
+                .glassEffect(.regular.tint(DuoRailPalette.accent.opacity(0.18)), in: shape)
         } else {
             disc
         }
@@ -214,9 +340,9 @@ private struct RailSelectionLens: View {
     }
 
     private var disc: some View {
-        Circle()
+        shape
             .fill(Color.white.opacity(0.78))
-            .overlay(Circle().strokeBorder(Color.black.opacity(0.06), lineWidth: 1))
+            .overlay(shape.strokeBorder(Color.black.opacity(0.06), lineWidth: 1))
             .shadow(color: Color.black.opacity(0.08), radius: 3, x: 0, y: 1)
     }
 }
@@ -231,26 +357,61 @@ private enum DuoRailPalette {
 
 // MARK: - SwiftUI view
 
+private struct RailPressSession: Equatable {
+    let initialId: String
+    var hoveredId: String?
+    var isScrubbing: Bool
+}
+
+private extension View {
+    @ViewBuilder
+    func onValueChange<V: Equatable>(of value: V, perform action: @escaping (V) -> Void) -> some View {
+        if #available(iOS 17.0, *) {
+            onChange(of: value) { _, newValue in action(newValue) }
+        } else {
+            onChange(of: value, perform: action)
+        }
+    }
+}
+
 struct DuoRailView: View {
+    private static let coordinateSpaceName = "duo-rail"
+    private static let scrubThresholdSquared: CGFloat = 100
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ObservedObject var model: DuoRailModel
+    @GestureState private var isPressing = false
+    @State private var pressSession: RailPressSession?
+
+    private var motionAnimation: Animation? {
+        reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 1.0)
+    }
 
     var body: some View {
         let m = model.metrics
-        VStack(spacing: m.stackGap) {
+        VStack(alignment: .trailing, spacing: m.stackGap) {
             if model.showsBack {
                 backButton
+                    .frame(width: m.collapsedCapsuleWidth)
             }
             Spacer(minLength: 0)
             tabs(m)
         }
-        .frame(width: DuoRailMetrics.capsuleWidth)
         .padding(.top, m.topPadding)
         .padding(.bottom, m.bottomPadding)
-        .frame(width: m.columnWidth, height: m.availableHeight, alignment: .top)
+        .padding(.trailing, m.capsuleTrailingMargin)
+        .frame(width: m.containerWidth, height: m.availableHeight, alignment: .topTrailing)
+        .coordinateSpace(name: Self.coordinateSpaceName)
         .opacity(model.isShown ? 1 : 0)
         .allowsHitTesting(model.isShown)
-        .animation(.easeOut(duration: 0.2), value: model.isShown)
-        .animation(.easeOut(duration: 0.2), value: model.showsBack)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: model.isShown)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: model.showsBack)
+        .onValueChange(of: isPressing) { pressing in
+            model.isExpanded = pressing
+            if !pressing {
+                pressSession = nil
+            }
+        }
         // Fixed-size content is centred inside the safe-area rect, which shifted the
         // rail ~(left - right inset)/2 into the page. A flexible root lets
         // ignoresSafeArea hand it the full column, so all padding above is exact.
@@ -277,45 +438,168 @@ struct DuoRailView: View {
     }
 
     private func tabs(_ m: DuoRailMetrics) -> some View {
+        let expanded = m.expandedLayout
+        let isExpanded = isPressing
+        let itemWidth = isExpanded ? expanded.itemWidth : DuoRailMetrics.buttonSize
+        let itemHeight = isExpanded ? expanded.itemHeight : DuoRailMetrics.buttonSize
+        let tabGap = isExpanded ? expanded.tabGap : m.tabGap
+        let capsuleInset = isExpanded ? expanded.capsuleInset : m.capsuleInset
+        let step = itemHeight + tabGap
+        let lensCornerRadius: CGFloat = isExpanded
+            ? DuoRailMetrics.expandedLensCornerRadius
+            : DuoRailMetrics.buttonSize / 2
+        let capsuleCornerRadius = lensCornerRadius + capsuleInset
+
         let activeIndex = model.items.firstIndex { $0.id == model.activeId }
-        let step = DuoRailMetrics.buttonSize + m.tabGap
+        let hoveredIndex = isExpanded
+            ? pressSession?.hoveredId.flatMap { id in model.items.firstIndex { $0.id == id } }
+            : nil
+        let lensIndex = hoveredIndex ?? activeIndex
+        let highlightedId = lensIndex.map { model.items[$0].id }
+
         return RailGlassContainer {
             ZStack(alignment: .top) {
-                RailSelectionLens()
-                    .frame(width: DuoRailMetrics.buttonSize, height: DuoRailMetrics.buttonSize)
-                    .offset(y: CGFloat(activeIndex ?? 0) * step)
-                    .opacity(activeIndex == nil ? 0 : 1)
-                    .animation(.spring(response: 0.42, dampingFraction: 0.72), value: activeIndex)
-                VStack(spacing: m.tabGap) {
+                RailSelectionLens(cornerRadius: lensCornerRadius)
+                    .frame(width: itemWidth, height: itemHeight)
+                    .offset(y: CGFloat(lensIndex ?? 0) * step)
+                    .opacity(lensIndex == nil ? 0 : 1)
+                    .animation(motionAnimation, value: lensIndex)
+                VStack(spacing: tabGap) {
                     ForEach(model.items) { item in
-                        tabButton(item)
+                        tabButton(
+                            item,
+                            isHighlighted: item.id == highlightedId,
+                            isExpanded: isExpanded,
+                            expanded: expanded,
+                            itemWidth: itemWidth,
+                            itemHeight: itemHeight,
+                            cornerRadius: lensCornerRadius
+                        )
                     }
                 }
             }
-            .padding(m.capsuleInset)
-            .modifier(RailGlass(shape: Capsule()))
+            .padding(capsuleInset)
+            .modifier(RailGlass(shape: RoundedRectangle(cornerRadius: capsuleCornerRadius, style: .continuous)))
+            .animation(motionAnimation, value: isExpanded)
         }
+        .contentShape(RoundedRectangle(cornerRadius: capsuleCornerRadius, style: .continuous))
+        .highPriorityGesture(tabGesture(m))
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Hovednavigasjon")
     }
 
-    private func tabButton(_ item: DuoRailItem) -> some View {
+    private func tabButton(
+        _ item: DuoRailItem,
+        isHighlighted: Bool,
+        isExpanded: Bool,
+        expanded: DuoRailMetrics.ExpandedLayout,
+        itemWidth: CGFloat,
+        itemHeight: CGFloat,
+        cornerRadius: CGFloat
+    ) -> some View {
         let isActive = item.id == model.activeId
         return Button {
             model.onSelect?(item.id)
         } label: {
-            Image(systemName: item.symbol)
-                .symbolVariant(isActive ? .fill : .none)
-                .font(.system(size: 21, weight: isActive ? .semibold : .regular))
-                .foregroundColor(isActive ? DuoRailPalette.accent : DuoRailPalette.inkMuted)
-                .animation(.easeOut(duration: 0.2), value: isActive)
-            .frame(width: DuoRailMetrics.buttonSize, height: DuoRailMetrics.buttonSize)
-            .contentShape(Circle())
+            VStack(spacing: isExpanded ? expanded.contentSpacing : 0) {
+                Image(systemName: item.symbol)
+                    .symbolVariant(isHighlighted ? .fill : .none)
+                    .font(.system(size: isExpanded ? expanded.iconSize : 21, weight: isHighlighted ? .semibold : .regular))
+                if isExpanded {
+                    Text(item.label)
+                        .font(.system(size: expanded.labelSize, weight: isHighlighted ? .semibold : .medium))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, 4)
+                        .accessibilityHidden(true)
+                        .transition(.opacity)
+                }
+            }
+            .foregroundColor(isHighlighted ? DuoRailPalette.accent : DuoRailPalette.inkMuted)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: isHighlighted)
+            .frame(width: itemWidth, height: itemHeight)
+            .contentShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
         }
         .buttonStyle(.plain)
         .accessibilityLabel(item.label)
         .accessibilityAddTraits(isActive ? .isSelected : [])
         .accessibilityIdentifier("duo-rail-\(item.id)")
+    }
+
+    private func tabGesture(_ m: DuoRailMetrics) -> some Gesture {
+        DragGesture(minimumDistance: 0, coordinateSpace: .named(Self.coordinateSpaceName))
+            .updating($isPressing) { _, state, _ in
+                if !state { state = true }
+            }
+            .onChanged { value in
+                handlePressChanged(value, metrics: m)
+            }
+            .onEnded { value in
+                handlePressEnded(value, metrics: m)
+            }
+    }
+
+    private func handlePressChanged(_ value: DragGesture.Value, metrics m: DuoRailMetrics) {
+        if pressSession == nil {
+            guard let index = m.itemIndex(at: value.startLocation, expanded: false),
+                  model.items.indices.contains(index)
+            else { return }
+            let id = model.items[index].id
+            pressSession = RailPressSession(initialId: id, hoveredId: id, isScrubbing: false)
+        }
+
+        guard var session = pressSession else { return }
+        let dx = value.translation.width
+        let dy = value.translation.height
+        if !session.isScrubbing && (dx * dx + dy * dy) >= Self.scrubThresholdSquared {
+            session.isScrubbing = true
+        }
+        if session.isScrubbing {
+            if let index = m.itemIndex(at: value.location, expanded: true),
+               model.items.indices.contains(index) {
+                session.hoveredId = model.items[index].id
+            } else {
+                session.hoveredId = nil
+            }
+        }
+        if session != pressSession {
+            pressSession = session
+        }
+    }
+
+    private func handlePressEnded(_ value: DragGesture.Value, metrics m: DuoRailMetrics) {
+        let session = pressSession
+        pressSession = nil
+
+        let targetId: String?
+        if let session {
+            if session.isScrubbing {
+                if let index = m.itemIndex(at: value.location, expanded: true),
+                   model.items.indices.contains(index) {
+                    targetId = model.items[index].id
+                } else {
+                    targetId = nil
+                }
+            } else {
+                targetId = session.initialId
+            }
+        } else {
+            let dx = value.translation.width
+            let dy = value.translation.height
+            let scrubbed = (dx * dx + dy * dy) >= Self.scrubThresholdSquared
+            let point = scrubbed ? value.location : value.startLocation
+            if let index = m.itemIndex(at: point, expanded: scrubbed),
+               model.items.indices.contains(index) {
+                targetId = model.items[index].id
+            } else {
+                targetId = nil
+            }
+        }
+
+        if let targetId {
+            model.onSelect?(targetId)
+        }
     }
 }
 
@@ -433,9 +717,9 @@ final class DuoRailController: NSObject, WKScriptMessageHandler {
 
         let m = model.metrics
         container.frame = CGRect(
-            x: bounds.width - m.nudge - m.columnWidth,
+            x: bounds.width - m.nudge - m.containerWidth,
             y: 0,
-            width: m.columnWidth,
+            width: m.containerWidth,
             height: bounds.height
         )
         container.isHidden = !model.isShown
