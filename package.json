@@ -4,7 +4,7 @@
   "description": "JNM Coaching fitness application",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "build": "vite build && node scripts/prerender.mjs",
     "preview": "vite preview",
     "migrate-passwords": "node migrate-passwords.js",
     "generate-vapid": "web-push generate-vapid-keys",
