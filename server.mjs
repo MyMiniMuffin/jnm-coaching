@@ -77,9 +77,29 @@ const CONTENT_TYPES = {
 const cacheControlFor = (urlPath, filePath) => {
     if (urlPath.startsWith('/assets/')) return 'public, max-age=31536000, immutable';
     if (filePath.endsWith('.html') || urlPath === '/sw.js') return 'public, max-age=0, must-revalidate';
+    if (/\.woff2$/.test(urlPath)) return 'public, max-age=604800';
     if (/\.(png|jpe?g)$/.test(urlPath) || urlPath === '/manifest.json') return 'public, max-age=86400';
     return null;
 };
+
+const NOT_FOUND_HTML = `<!DOCTYPE html>
+<html lang="nb">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>Ikke funnet | JNM Coaching</title>
+<style>
+body{margin:0;min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;font-family:system-ui,sans-serif;background:#F7F7F4;color:#111;text-align:center;padding:1.5rem}
+p{margin:0 0 1rem;font-size:1.125rem}
+a{color:inherit}
+</style>
+</head>
+<body>
+<p>Siden finnes ikke.</p>
+<p><a href="/">Til forsiden</a></p>
+</body>
+</html>`;
 
 const readBody = (req, maxBytes = MAX_BODY_BYTES) => new Promise((resolve, reject) => {
     const chunks = [];
@@ -222,6 +242,7 @@ const fileStat = async (filePath) => {
 const PAGES = {
     '/': 'coaching/index.html',
     '/app/': 'index.html',
+    '/favicon.ico': 'favicon-32.png',
 };
 const REDIRECTS = {
     '/coaching': '/',
@@ -261,7 +282,10 @@ const serveStatic = async (req, res, url) => {
         info = await fileStat(filePath);
     }
     if (!info?.isFile()) {
-        send(res, 404, { 'Content-Type': 'text/plain; charset=utf-8' }, 'Not found');
+        send(res, 404, {
+            'Content-Type': 'text/html; charset=utf-8',
+            'Cache-Control': 'public, max-age=0, must-revalidate',
+        }, NOT_FOUND_HTML);
         return;
     }
 
