@@ -460,7 +460,7 @@ test('native Duo rail: SwiftUI overlay is wired to the web app through jnmRail',
     assert.match(swift, /#available\(iOS 26\.0, \*\)/);
     assert.match(swift, /\.ultraThinMaterial/);
     // Selection is one sliding glass lens with a critically-damped glide and Reduce Motion support.
-    assert.match(swift, /RailSelectionLens\(cornerRadius: lensCornerRadius\)[\s\S]*?\.offset\(y: CGFloat\(lensIndex \?\? 0\) \* step\)/);
+    assert.match(swift, /RailSelectionLens\(cornerRadius: lensCornerRadius\)[\s\S]*?\.offset\(y: lensPosition \* step\)/);
     assert.match(swift, /\.spring\(response: 0\.28, dampingFraction: 1\.0\)/);
     assert.match(swift, /@Environment\(\\\.accessibilityReduceMotion\)/);
     assert.match(swift, /GlassEffectContainer/);
@@ -468,7 +468,10 @@ test('native Duo rail: SwiftUI overlay is wired to the web app through jnmRail',
     const button = swift.slice(swift.indexOf('private func tabButton('), swift.indexOf('.accessibilityIdentifier("duo-rail-\\(item.id)'));
     assert.doesNotMatch(button, /if isExpanded|\.transition\(/);
     assert.match(button, /Text\(item.label\)[\s\S]*?\.opacity\(isExpanded \? 1 : 0\)/);
-    assert.match(button, /\.transaction \{ \$0.animation = nil \}[\s\S]*?\.offset\(y: isExpanded/);
+    assert.doesNotMatch(button, /\.clipped\(\)/);
+    assert.match(button, /\.transaction \{ \$0.animation = nil \}[\s\S]*?\.drawingGroup\(\)[\s\S]*?\.offset\(y: isExpanded/);
+    assert.match(swift, /reduceMotion \? row : \(model.scrubPosition \?\? row\)/);
+    assert.match(swift, /model.scrubPosition = pressState.scrubPosition/);
     assert.match(swift, /isScrubbing \? DuoRailMetrics.scrubAnimation : DuoRailMetrics.motionAnimation/);
     // Explicit UIKit press lifecycle (.ended vs .cancelled/.failed), no @GestureState reset flicker, single animated collapse transaction.
     assert.match(swift, /case \.ended:/);

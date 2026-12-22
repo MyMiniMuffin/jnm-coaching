@@ -53,8 +53,8 @@ struct DuoRailMetrics {
     static let expandedShadowMargin: CGFloat = 24
     static let motionAnimation: Animation = .spring(response: 0.28, dampingFraction: 1.0)
 
-    // Retarget quickly between rows without speeding up the capsule's resize.
-    static let scrubAnimation: Animation = .spring(response: 0.16, dampingFraction: 1.0)
+    // Smooth touch samples without speeding up the capsule's resize.
+    static let scrubAnimation: Animation = .spring(response: 0.085, dampingFraction: 1.0)
 
     struct ExpandedLayout {
         let itemWidth: CGFloat
@@ -269,6 +269,7 @@ final class DuoRailModel: ObservableObject {
     @Published var keyboardTop: CGFloat?
     @Published var isExpanded = false
     @Published var hoveredId: String?
+    @Published var scrubPosition: CGFloat?
 
     var onSelect: ((String) -> Void)?
     var onBack: (() -> Void)?
@@ -381,6 +382,7 @@ private struct RailPressSession: Equatable {
     let startPoint: CGPoint
     let initialId: String
     var hoveredId: String?
+    var scrubPosition: CGFloat?
     var isScrubbing: Bool
 }
 
@@ -395,6 +397,7 @@ private struct RailPressState: Equatable {
     private(set) var session: RailPressSession?
     var isExpanded: Bool { session != nil }
     var hoveredId: String? { session?.hoveredId }
+    var scrubPosition: CGFloat? { session?.scrubPosition }
 
     mutating func begin(at point: CGPoint, metrics m: DuoRailMetrics, items: [DuoRailItem]) -> RailPressTransition {
         guard let id = itemId(at: point, expanded: false, metrics: m, items: items) else {
@@ -415,6 +418,14 @@ private struct RailPressState: Equatable {
         }
         if current.isScrubbing {
             current.hoveredId = itemId(at: point, expanded: true, metrics: m, items: items)
+        }
+        if current.isScrubbing, current.hoveredId != nil {
+            let layout = m.expandedLayout
+            let firstCenter = m.expandedCapsuleRect.minY + layout.capsuleInset + layout.itemHeight / 2
+            let position = (point.y - firstCenter) / layout.step
+            current.scrubPosition = min(max(0, position), CGFloat(items.count - 1))
+        } else {
+            current.scrubPosition = nil
         }
         guard current != session else {
             return RailPressTransition(didChange: false, selectedId: nil)
@@ -576,13 +587,15 @@ struct DuoRailView: View {
             ? model.hoveredId.flatMap { id in model.items.firstIndex { $0.id == id } }
             : nil
         let lensIndex = hoveredIndex ?? activeIndex
+        let row = CGFloat(lensIndex ?? 0)
+        let lensPosition = reduceMotion ? row : (model.scrubPosition ?? row)
         let highlightedId = lensIndex.map { model.items[$0].id }
 
         return RailGlassContainer {
             ZStack(alignment: .top) {
                 RailSelectionLens(cornerRadius: lensCornerRadius)
                     .frame(width: itemWidth, height: itemHeight)
-                    .offset(y: CGFloat(lensIndex ?? 0) * step)
+                    .offset(y: lensPosition * step)
                     .opacity(lensIndex == nil ? 0 : 1)
                     // Hover changes inherit the press transaction. Web navigation
                     // can change the active item without a gesture.
@@ -630,9 +643,10 @@ struct DuoRailView: View {
                 Image(systemName: item.symbol)
                     .symbolVariant(isHighlighted ? .fill : .none)
                     .font(.system(size: isExpanded ? expanded.iconSize : 21, weight: isHighlighted ? .semibold : .regular))
-                    // Swap glyphs in place, without animating a second copy.
+                    // Isolate the glyph swap so disabling its crossfade does not stop row motion.
                     .transaction { $0.animation = nil }
                     .frame(width: 24, height: 24)
+                    .drawingGroup()
                     .offset(y: isExpanded ? -(expanded.labelSize + expanded.contentSpacing) / 2 : 0)
 
                 Text(item.label)
@@ -642,13 +656,11 @@ struct DuoRailView: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(width: expanded.itemWidth - 8)
                     .opacity(isExpanded ? 1 : 0)
-                    .animation(reduceMotion ? nil : .easeOut(duration: 0.1), value: isExpanded)
-                    .offset(y: (expanded.iconSize + expanded.contentSpacing) / 2)
+                    .offset(y: isExpanded ? (expanded.iconSize + expanded.contentSpacing) / 2 : 19)
                     .accessibilityHidden(true)
             }
             .foregroundColor(isHighlighted ? DuoRailPalette.accent : DuoRailPalette.inkMuted)
             .frame(width: itemWidth, height: itemHeight)
-            .clipped()
             .contentShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
         }
         .buttonStyle(.plain)
@@ -848,6 +860,7 @@ final class DuoRailController: NSObject, WKScriptMessageHandler, UIGestureRecogn
         let nextHovered = pressState.hoveredId
         let nextExpanded = pressState.isExpanded
         guard transition.selectedId != nil
+            || model.scrubPosition != pressState.scrubPosition
             || model.hoveredId != nextHovered
             || model.isExpanded != nextExpanded
         else { return }
@@ -859,6 +872,9 @@ final class DuoRailController: NSObject, WKScriptMessageHandler, UIGestureRecogn
         withAnimation(animation) {
             if let selectedId = transition.selectedId {
                 select(selectedId)
+            }
+            if model.scrubPosition != pressState.scrubPosition {
+                model.scrubPosition = pressState.scrubPosition
             }
             if model.hoveredId != nextHovered {
                 model.hoveredId = nextHovered
