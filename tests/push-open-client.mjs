@@ -40,7 +40,7 @@ const COACH_SESSION = () => JSON.stringify({
     savedAt: Date.now(),
 });
 
-const openCoachApp = async ({ path = '/', dataStatus = 200, loggedIn = true } = {}) => {
+const openCoachApp = async ({ path = '/', dataStatus = 200, loggedIn = true, users } = {}) => {
     const context = await browser.newContext();
     const page = await context.newPage();
     const dataGets = [];
@@ -50,7 +50,7 @@ const openCoachApp = async ({ path = '/', dataStatus = 200, loggedIn = true } = 
         const request = route.request();
         const url = new URL(request.url());
         if (url.pathname.endsWith('/users')) {
-            return json(route, [{ id: 7, username: 'ada', name: 'Ada Lovelace', role: 'athlete', unreadCheckins: 1, is_archived: false }]);
+            return json(route, users ?? [{ id: 7, username: 'ada', name: 'Ada Lovelace', role: 'athlete', unreadCheckins: 1, is_archived: false }]);
         }
         if (url.pathname.endsWith('/data') && request.method() === 'GET') {
             dataGets.push(url.searchParams.get('id'));
@@ -117,20 +117,47 @@ test('a notification tapped on the login screen opens the athlete after the coac
     await context.close();
 });
 
-test('the client-view header back button is icon-only and returns to the athlete list', async () => {
+test('the client-view header back button returns to the filtered athlete list', async () => {
     const { context, page } = await openCoachApp();
+    await page.getByLabel('Sorter utøvere').selectOption('name');
+    await page.getByRole('button', { name: 'Søk etter utøver' }).click();
+    await page.getByPlaceholder('Søk etter utøver').fill('Ada');
     await page.getByText('Ada Lovelace').first().click();
 
     const backButton = page.getByTestId('header-client-back');
     await backButton.waitFor({ state: 'visible' });
     assert.equal(await backButton.getAttribute('aria-label'), 'Tilbake til utøverlisten');
-    assert.equal((await backButton.innerText()).trim(), '');
+    assert.equal((await backButton.innerText()).trim(), 'Utøvere');
 
     await backButton.click();
     await backButton.waitFor({ state: 'detached' });
+    assert.equal(await page.getByPlaceholder('Søk etter utøver').inputValue(), 'Ada');
+    assert.equal(await page.getByLabel('Sorter utøvere').inputValue(), 'name');
+    assert.equal(await page.getByPlaceholder('Søk etter utøver').evaluate(el => el === document.activeElement), false);
     await page.getByRole('button', { name: 'Ny utøver' }).waitFor({ state: 'visible' });
     await page.getByText('Ada Lovelace').first().waitFor({ state: 'visible' });
     await context.close();
+});
+
+test('mobile preview returns directly to the same position in archived athletes', async (t) => {
+    const users = Array.from({ length: 30 }, (_, i) => ({
+        id: i + 2, username: `ada${i}`, name: `Ada Lovelace ${i}`, role: 'athlete', is_archived: true,
+    }));
+    const { context, page } = await openCoachApp({ users });
+    t.after(() => context.close());
+    await page.setViewportSize({ width: 320, height: 600 });
+    await page.getByText('Arkivert', { exact: true }).click();
+    const row = page.getByText('Ada Lovelace 23', { exact: true });
+    await row.evaluate(el => el.scrollIntoView({ block: 'center' }));
+    const offset = await page.evaluate(() => window.scrollY);
+    assert.ok(offset > 0);
+    await row.click();
+    await page.getByLabel('Vis som utøver').click();
+    await page.getByText('Utøvervisning', { exact: true }).waitFor();
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+    await page.getByTestId('header-client-back').click();
+    await row.waitFor();
+    assert.equal(await page.evaluate(() => window.scrollY), offset);
 });
 
 test('opening the app icon shows a delivered report before the users response and reconciles a fresh zero', async () => {

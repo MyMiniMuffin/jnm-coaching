@@ -117,8 +117,8 @@ test('panel holds the list and all actions', () => {
     assert.match(mailbox, /api\.deleteFormSubmission/);
 });
 
-test('dashboard still renders deletion requests unchanged and never the mailbox list', () => {
-    assert.match(dashboard, /<DeletionRequests allUsers=\{allUsers\} onSelectClient=\{onSelectClient\} \/>/);
+test('dashboard opens deletion requests through the same athlete navigation and never renders the mailbox list', () => {
+    assert.match(dashboard, /<DeletionRequests allUsers=\{allUsers\} onSelectClient=\{openClient\} \/>/);
     assert.doesNotMatch(dashboard, /Behandlede henvendelser|SubmissionItem/);
 });
 
