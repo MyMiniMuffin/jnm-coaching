@@ -10,13 +10,48 @@ TASK_REPOSITORY_PATH=${CI_PRIMARY_REPOSITORY_PATH:-$(CDPATH= cd -- "$(dirname --
 cd "$TASK_REPOSITORY_PATH"
 log "cwd=$PWD"
 
-# Cloud machines are ephemeral. Use the same Node major as GitHub checks.
-if ! command -v node >/dev/null 2>&1 || ! node -e 'process.exit(Number(process.versions.node.split(".")[0]) === 22 && Number(process.versions.node.split(".")[1]) >= 12 ? 0 : 1)'; then
-    log "Installing node@22 via Homebrew…"
-    export HOMEBREW_NO_AUTO_UPDATE=1
-    brew install node@22
-    PATH="$(brew --prefix node@22)/bin:$PATH"
+# Match package.json's Node >=22.12 requirement. Reuse a working runtime
+# rather than forcing Homebrew to download a second copy on every build.
+node_is_usable() {
+    command -v node >/dev/null 2>&1 &&
+    node -e 'const [major, minor] = process.versions.node.split(".").map(Number); process.exit(major > 22 || (major === 22 && minor >= 12) ? 0 : 1)' &&
+    command -v npm >/dev/null 2>&1 && npm --version >/dev/null 2>&1
+}
+
+use_brew_node() {
+    # brew --prefix also returns a path for uninstalled formulae.
+    prefix=$(brew --prefix "$1") || return 1
+    [ -x "$prefix/bin/node" ] && [ -x "$prefix/bin/npm" ] || return 1
+    previous_path=$PATH
+    PATH="$prefix/bin:$PATH"
     export PATH
+    if node_is_usable; then
+        return 0
+    fi
+    PATH=$previous_path
+    export PATH
+    return 1
+}
+
+if ! node_is_usable; then
+    if ! command -v brew >/dev/null 2>&1; then
+        log "Error: Node >=22.12 and npm are required; Homebrew is unavailable."
+        exit 1
+    fi
+    # Prefer an already-installed LTS runtime, including Node 22.
+    if ! use_brew_node node@24 && ! use_brew_node node@22; then
+        log "Installing node@24 via Homebrew…"
+        # Isolate bottle downloads from the shared Homebrew cache, whose
+        # incomplete-file rename errors can make brew return 1 after installation.
+        brew_cache=$(mktemp -d "${TMPDIR:-/tmp}/jnm-homebrew.XXXXXX")
+        if ! HOMEBREW_CACHE="$brew_cache" HOMEBREW_NO_AUTO_UPDATE=1 brew install node@24; then
+            log "Homebrew returned an error; checking whether Node was installed anyway."
+        fi
+        if ! use_brew_node node@24; then
+            log "Error: Homebrew did not provide working Node >=22.12 and npm."
+            exit 1
+        fi
+    fi
 fi
 
 log "node=$(node --version) npm=$(npm --version)"
