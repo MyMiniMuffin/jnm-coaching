@@ -129,6 +129,7 @@ async function readNavState(page, navSelector) {
 
         return {
             indicatorCount: indicators.length,
+            transitionDuration: indicators[0] && getComputedStyle(indicators[0]).transitionDuration,
             indicatorRect: toRect(indicators[0] || null),
             activeIndex: buttons.indexOf(activeButton),
             activeRect: toRect(activeButton),
@@ -333,11 +334,17 @@ test('Playwright: side navigation active indicator slides vertically', { timeout
                     const targetY = initial.buttonRects[4].top;
 
                     await page.locator(`${surface.navSelector} button`).nth(4).click();
-                    // Allow one animation frame for React commit + instant CSS transition.
+                    // Start the frame budget when React commits the tab change. Lazy
+                    // loading can delay that commit independently of the CSS transition.
+                    await page.waitForFunction((selector) => {
+                        const target = document.querySelectorAll(selector + ' button')[4];
+                        return target?.getAttribute('aria-current') === 'page';
+                    }, surface.navSelector);
                     await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
 
                     const after = await readNavState(page, surface.navSelector);
                     assert.equal(after.indicatorCount, 1);
+                    assert.equal(after.transitionDuration, '0s');
                     assert.ok(
                         Math.abs(after.indicatorRect.top - targetY) <= 1,
                         `${surface.name} reducedMotion should be at ${targetY} immediately, got ${after.indicatorRect.top}`
