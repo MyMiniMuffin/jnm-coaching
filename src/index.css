@@ -337,6 +337,12 @@ input:focus, textarea:focus, select:focus, button:focus-visible {
 }
 
 @media (prefers-reduced-motion: reduce) {
+    /* Even a 0.01ms transform transition can leave the marker on the previous tab for a frame. */
+    .app-rail-indicator,
+    .app-sidebar-indicator {
+        transition: none !important;
+    }
+
     *,
     *::before,
     *::after {
