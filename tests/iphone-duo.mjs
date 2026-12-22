@@ -459,9 +459,11 @@ test('native Duo rail: SwiftUI overlay is wired to the web app through jnmRail',
     assert.match(swift, /\.glassEffect\(/);
     assert.match(swift, /#available\(iOS 26\.0, \*\)/);
     assert.match(swift, /\.ultraThinMaterial/);
-    // Selection is one sliding glass lens with a critically-damped glide and Reduce Motion support.
+    // Direct tracking during a drag, damped springs for expansion and release.
     assert.match(swift, /RailSelectionLens\(cornerRadius: lensCornerRadius\)[\s\S]*?\.offset\(y: lensPosition \* step\)/);
     assert.match(swift, /\.spring\(response: 0\.28, dampingFraction: 1\.0\)/);
+    assert.match(swift, /scrubAnimation: Animation = \.linear\(duration:/);
+    assert.match(swift, /releaseAnimation: Animation = \.spring\(/);
     assert.match(swift, /@Environment\(\\\.accessibilityReduceMotion\)/);
     assert.match(swift, /GlassEffectContainer/);
     // A disappearing label must move with its row, even if the gesture reverses.

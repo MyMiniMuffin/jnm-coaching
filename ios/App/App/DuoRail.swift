@@ -53,8 +53,9 @@ struct DuoRailMetrics {
     static let expandedShadowMargin: CGFloat = 24
     static let motionAnimation: Animation = .spring(response: 0.28, dampingFraction: 1.0)
 
-    // Smooth touch samples without speeding up the capsule's resize.
-    static let scrubAnimation: Animation = .spring(response: 0.065, dampingFraction: 1.0)
+    // Interpolate for about one frame at 60 Hz. Retarget each touch without
+    // carrying the previous direction into the next sample.
+    static let scrubAnimation: Animation = .linear(duration: 0.018)
 
     // Settle the lens and capsule together on release.
     static let releaseAnimation: Animation = .spring(response: 0.19, dampingFraction: 1.0)
