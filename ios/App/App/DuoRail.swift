@@ -53,6 +53,9 @@ struct DuoRailMetrics {
     static let expandedShadowMargin: CGFloat = 24
     static let motionAnimation: Animation = .spring(response: 0.28, dampingFraction: 1.0)
 
+    // Retarget quickly between rows without speeding up the capsule's resize.
+    static let scrubAnimation: Animation = .spring(response: 0.16, dampingFraction: 1.0)
+
     struct ExpandedLayout {
         let itemWidth: CGFloat
         let itemHeight: CGFloat
@@ -581,7 +584,9 @@ struct DuoRailView: View {
                     .frame(width: itemWidth, height: itemHeight)
                     .offset(y: CGFloat(lensIndex ?? 0) * step)
                     .opacity(lensIndex == nil ? 0 : 1)
-                    .animation(motionAnimation, value: lensIndex)
+                    // Hover changes inherit the press transaction. Web navigation
+                    // can change the active item without a gesture.
+                    .animation(motionAnimation, value: model.activeId)
                 VStack(spacing: tabGap) {
                     ForEach(model.items) { item in
                         tabButton(
@@ -619,24 +624,31 @@ struct DuoRailView: View {
         return Button {
             model.onSelect?(item.id)
         } label: {
-            VStack(spacing: isExpanded ? expanded.contentSpacing : 0) {
+            // Keep both elements attached to the moving row. Removing the
+            // label mid-collapse leaves its outgoing view at the old position.
+            ZStack {
                 Image(systemName: item.symbol)
                     .symbolVariant(isHighlighted ? .fill : .none)
                     .font(.system(size: isExpanded ? expanded.iconSize : 21, weight: isHighlighted ? .semibold : .regular))
-                if isExpanded {
-                    Text(item.label)
-                        .font(.system(size: expanded.labelSize, weight: isHighlighted ? .semibold : .medium))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.75)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.horizontal, 4)
-                        .accessibilityHidden(true)
-                        .transition(.opacity)
-                }
+                    // Swap glyphs in place, without animating a second copy.
+                    .transaction { $0.animation = nil }
+                    .frame(width: 24, height: 24)
+                    .offset(y: isExpanded ? -(expanded.labelSize + expanded.contentSpacing) / 2 : 0)
+
+                Text(item.label)
+                    .font(.system(size: expanded.labelSize, weight: .medium))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(width: expanded.itemWidth - 8)
+                    .opacity(isExpanded ? 1 : 0)
+                    .animation(reduceMotion ? nil : .easeOut(duration: 0.1), value: isExpanded)
+                    .offset(y: (expanded.iconSize + expanded.contentSpacing) / 2)
+                    .accessibilityHidden(true)
             }
             .foregroundColor(isHighlighted ? DuoRailPalette.accent : DuoRailPalette.inkMuted)
-            .animation(motionAnimation, value: isHighlighted)
             .frame(width: itemWidth, height: itemHeight)
+            .clipped()
             .contentShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
         }
         .buttonStyle(.plain)
@@ -840,9 +852,10 @@ final class DuoRailController: NSObject, WKScriptMessageHandler, UIGestureRecogn
             || model.isExpanded != nextExpanded
         else { return }
 
+        let isScrubbing = model.isExpanded && nextExpanded
         let animation: Animation? = UIAccessibility.isReduceMotionEnabled
             ? nil
-            : DuoRailMetrics.motionAnimation
+            : (isScrubbing ? DuoRailMetrics.scrubAnimation : DuoRailMetrics.motionAnimation)
         withAnimation(animation) {
             if let selectedId = transition.selectedId {
                 select(selectedId)

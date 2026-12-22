@@ -464,6 +464,12 @@ test('native Duo rail: SwiftUI overlay is wired to the web app through jnmRail',
     assert.match(swift, /\.spring\(response: 0\.28, dampingFraction: 1\.0\)/);
     assert.match(swift, /@Environment\(\\\.accessibilityReduceMotion\)/);
     assert.match(swift, /GlassEffectContainer/);
+    // A disappearing label must move with its row, even if the gesture reverses.
+    const button = swift.slice(swift.indexOf('private func tabButton('), swift.indexOf('.accessibilityIdentifier("duo-rail-\\(item.id)'));
+    assert.doesNotMatch(button, /if isExpanded|\.transition\(/);
+    assert.match(button, /Text\(item.label\)[\s\S]*?\.opacity\(isExpanded \? 1 : 0\)/);
+    assert.match(button, /\.transaction \{ \$0.animation = nil \}[\s\S]*?\.offset\(y: isExpanded/);
+    assert.match(swift, /isScrubbing \? DuoRailMetrics.scrubAnimation : DuoRailMetrics.motionAnimation/);
     // Explicit UIKit press lifecycle (.ended vs .cancelled/.failed), no @GestureState reset flicker, single animated collapse transaction.
     assert.match(swift, /case \.ended:/);
     assert.match(swift, /case \.cancelled, \.failed:/);
