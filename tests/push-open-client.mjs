@@ -49,6 +49,9 @@ const openCoachApp = async ({ path = '/', dataStatus = 200, loggedIn = true, use
     await page.route('**/.netlify/functions/**', (route) => {
         const request = route.request();
         const url = new URL(request.url());
+        if (url.pathname.endsWith('/account-deletion') && url.searchParams.get('scope') === 'pending') {
+            return json(route, []);
+        }
         if (url.pathname.endsWith('/users')) {
             return json(route, users ?? [{ id: 7, username: 'ada', name: 'Ada Lovelace', role: 'athlete', unreadCheckins: 1, is_archived: false }]);
         }
