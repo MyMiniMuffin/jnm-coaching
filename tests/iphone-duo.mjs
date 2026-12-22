@@ -467,12 +467,15 @@ test('native Duo rail: SwiftUI overlay is wired to the web app through jnmRail',
     // A disappearing label must move with its row, even if the gesture reverses.
     const button = swift.slice(swift.indexOf('private func tabButton('), swift.indexOf('.accessibilityIdentifier("duo-rail-\\(item.id)'));
     assert.doesNotMatch(button, /if isExpanded|\.transition\(/);
-    assert.match(button, /Text\(item.label\)[\s\S]*?\.opacity\(isExpanded \? 1 : 0\)/);
+    assert.match(button, /Text\(item.label\)[\s\S]*?\.drawingGroup\(\)[\s\S]*?\.opacity\(isExpanded \? 1 : 0\)/);
     assert.doesNotMatch(button, /\.clipped\(\)/);
     assert.match(button, /\.transaction \{ \$0.animation = nil \}[\s\S]*?\.drawingGroup\(\)[\s\S]*?\.offset\(y: isExpanded/);
     assert.match(swift, /reduceMotion \? row : \(model.scrubPosition \?\? row\)/);
     assert.match(swift, /model.scrubPosition = pressState.scrubPosition/);
-    assert.match(swift, /isScrubbing \? DuoRailMetrics.scrubAnimation : DuoRailMetrics.motionAnimation/);
+    // The lens and capsule must finish a flick in the same transaction.
+    assert.match(swift, /if !nextExpanded \{\s*animation = DuoRailMetrics.releaseAnimation/);
+    assert.match(swift, /model\.isExpanded \? DuoRailMetrics.scrubAnimation : DuoRailMetrics.motionAnimation/);
+    assert.doesNotMatch(swift, /\.animation\([^\n]*value: model\.activeId\)/);
     // Explicit UIKit press lifecycle (.ended vs .cancelled/.failed), no @GestureState reset flicker, single animated collapse transaction.
     assert.match(swift, /case \.ended:/);
     assert.match(swift, /case \.cancelled, \.failed:/);

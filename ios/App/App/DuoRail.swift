@@ -54,7 +54,10 @@ struct DuoRailMetrics {
     static let motionAnimation: Animation = .spring(response: 0.28, dampingFraction: 1.0)
 
     // Smooth touch samples without speeding up the capsule's resize.
-    static let scrubAnimation: Animation = .spring(response: 0.085, dampingFraction: 1.0)
+    static let scrubAnimation: Animation = .spring(response: 0.065, dampingFraction: 1.0)
+
+    // Settle the lens and capsule together on release.
+    static let releaseAnimation: Animation = .spring(response: 0.19, dampingFraction: 1.0)
 
     struct ExpandedLayout {
         let itemWidth: CGFloat
@@ -522,10 +525,6 @@ struct DuoRailView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ObservedObject var model: DuoRailModel
 
-    private var motionAnimation: Animation? {
-        reduceMotion ? nil : DuoRailMetrics.motionAnimation
-    }
-
     var body: some View {
         let m = model.metrics
         VStack(alignment: .trailing, spacing: m.stackGap) {
@@ -597,9 +596,6 @@ struct DuoRailView: View {
                     .frame(width: itemWidth, height: itemHeight)
                     .offset(y: lensPosition * step)
                     .opacity(lensIndex == nil ? 0 : 1)
-                    // Hover changes inherit the press transaction. Web navigation
-                    // can change the active item without a gesture.
-                    .animation(motionAnimation, value: model.activeId)
                 VStack(spacing: tabGap) {
                     ForEach(model.items) { item in
                         tabButton(
@@ -655,6 +651,7 @@ struct DuoRailView: View {
                     .minimumScaleFactor(0.75)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(width: expanded.itemWidth - 8)
+                    .drawingGroup()
                     .opacity(isExpanded ? 1 : 0)
                     .offset(y: isExpanded ? (expanded.iconSize + expanded.contentSpacing) / 2 : 19)
                     .accessibilityHidden(true)
@@ -865,10 +862,14 @@ final class DuoRailController: NSObject, WKScriptMessageHandler, UIGestureRecogn
             || model.isExpanded != nextExpanded
         else { return }
 
-        let isScrubbing = model.isExpanded && nextExpanded
-        let animation: Animation? = UIAccessibility.isReduceMotionEnabled
-            ? nil
-            : (isScrubbing ? DuoRailMetrics.scrubAnimation : DuoRailMetrics.motionAnimation)
+        let animation: Animation?
+        if UIAccessibility.isReduceMotionEnabled {
+            animation = nil
+        } else if !nextExpanded {
+            animation = DuoRailMetrics.releaseAnimation
+        } else {
+            animation = model.isExpanded ? DuoRailMetrics.scrubAnimation : DuoRailMetrics.motionAnimation
+        }
         withAnimation(animation) {
             if let selectedId = transition.selectedId {
                 select(selectedId)
@@ -921,7 +922,10 @@ final class DuoRailController: NSObject, WKScriptMessageHandler, UIGestureRecogn
 
         if let items, model.items != items { model.items = items }
         if let active, !active.isEmpty, model.activeId != active {
-            model.activeId = active
+            // Animate web navigation here so an optimistic selection inherits the release curve.
+            withAnimation(UIAccessibility.isReduceMotionEnabled ? nil : DuoRailMetrics.motionAnimation) {
+                model.activeId = active
+            }
         }
         if model.showsBack != showsBack { model.showsBack = showsBack }
         if model.isVisible != visible { model.isVisible = visible }
