@@ -40,8 +40,8 @@ const COACH_SESSION = () => JSON.stringify({
     savedAt: Date.now(),
 });
 
-const openCoachApp = async ({ path = '/', dataStatus = 200, loggedIn = true, users } = {}) => {
-    const context = await browser.newContext();
+const openCoachApp = async ({ path = '/', dataStatus = 200, loggedIn = true, users, viewport } = {}) => {
+    const context = await browser.newContext({ viewport });
     const page = await context.newPage();
     const dataGets = [];
     const marks = [];
@@ -143,15 +143,17 @@ test('mobile preview returns directly to the same position in archived athletes'
     const users = Array.from({ length: 30 }, (_, i) => ({
         id: i + 2, username: `ada${i}`, name: `Ada Lovelace ${i}`, role: 'athlete', is_archived: true,
     }));
-    const { context, page } = await openCoachApp({ users });
+    const { context, page } = await openCoachApp({ users, viewport: { width: 320, height: 600 } });
     t.after(() => context.close());
-    await page.setViewportSize({ width: 320, height: 600 });
     await page.getByText('Arkivert', { exact: true }).click();
     const row = page.getByText('Ada Lovelace 23', { exact: true });
-    await row.evaluate(el => el.scrollIntoView({ block: 'center' }));
-    const offset = await page.evaluate(() => window.scrollY);
-    assert.ok(offset > 0);
+    await row.evaluate(el => {
+        el.scrollIntoView({ block: 'center' });
+        el.addEventListener('click', () => { window.listOffset = window.scrollY; }, { once: true });
+    });
     await row.click();
+    const offset = await page.evaluate(() => window.listOffset);
+    assert.ok(offset > 0);
     await page.getByLabel('Vis som utøver').click();
     await page.getByText('Utøvervisning', { exact: true }).waitFor();
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
