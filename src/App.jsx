@@ -525,6 +525,8 @@ const App = () => {
     }, []);
     ensurePushSubscriptionRef.current = ensurePushSubscription;
 
+    const [clientListState, setClientListState] = useState(null);
+
     // Header «Ny utøver» → CoachDashboard owns the modal and opens it when this counter changes.
     const [newAthleteRequest, setNewAthleteRequest] = useState(0);
     const requestNewAthlete = useCallback(() => setNewAthleteRequest((count) => count + 1), []);
@@ -895,6 +897,7 @@ const App = () => {
     }, []);
 
     const handleReauth = useCallback(() => {
+        setClientListState(null);
         setIsClientPreview(false);
         clearSession();
         cache.invalidateAll();
@@ -1110,6 +1113,9 @@ const App = () => {
     }, [viewingClient]);
 
     const handleClearClient = useCallback(() => {
+        selectClientRef.current += 1;
+        setIsClientLoading(false);
+        setShowWeightHistory(false);
         pendingPushClientRef.current = null;
         setIsClientPreview(false);
         setViewingClient(null);
@@ -1718,7 +1724,7 @@ const App = () => {
 
     const goHistoryDashboard = useCallback(() => setActiveTab('dashboard'), []);
 
-    /** Single back action for header, edge-swipe, and Duo rail pill. */
+    /** Back action for edge-swipe and Duo rail pill. */
     const getBackAction = useCallback(() => {
         if (registeredRailBack?.onBack) return registeredRailBack.onBack;
         if (showWeightHistory) return handleCloseWeightHistory;
@@ -1896,6 +1902,8 @@ const App = () => {
                         <CoachDashboard
                             allUsers={allUsers}
                             isLoading={isUsersLoading}
+                            initialListState={clientListState}
+                            onSaveListState={setClientListState}
                             newAthleteRequest={newAthleteRequest}
                             onSelectClient={handleSelectClient}
                             onAddClient={handleAddClient}
@@ -1915,9 +1923,9 @@ const App = () => {
     const canEnableAthleteNotifications = !isPushEnabled && notificationPermission !== 'denied' && notificationPermission !== 'unsupported';
     const athleteEnableNotifications = isClientPreview ? undefined : requestPushNotifications;
 
-    // Duo rail back: shared getBackAction() (same as header / edge-swipe).
+    // Keep the rail arrow for nested views. The header always links to the client list.
     const backAction = getBackAction();
-    const railBackHandler = isRail && typeof backAction === 'function' ? backAction : null;
+    const railBackHandler = isRail && backAction !== handleClearClient && typeof backAction === 'function' ? backAction : null;
 
     return (
         <RefreshFrame
@@ -1942,7 +1950,6 @@ const App = () => {
                 viewingClient={isCoach ? viewingClient : null}
                 onLogout={handleLogout}
                 onClearClient={handleClearClient}
-                hideClientBack={isRail}
                 hideLogo={isWide}
                 isOffline={!isOnline}
                 notificationPermission={notificationPermission}

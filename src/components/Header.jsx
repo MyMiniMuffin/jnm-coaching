@@ -5,8 +5,21 @@ import { IconButton } from './ui';
 import FormSubmissions from './FormSubmissions';
 import { APP_ICON } from '../lib/config';
 
+const ClientListButton = ({ onClick }) => (
+    <button
+        type="button"
+        onClick={onClick}
+        aria-label="Tilbake til utøverlisten"
+        data-testid="header-client-back"
+        className="mr-1 inline-flex min-h-11 shrink-0 touch-manipulation items-center gap-1 rounded-full bg-accent/10 px-3 text-sm font-semibold text-accent transition-colors active:bg-accent/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent [@media(hover:hover)_and_(pointer:fine)]:hover:bg-accent/15"
+    >
+        <ArrowLeft size={16} weight="bold" aria-hidden="true" />
+        Utøvere
+    </button>
+);
+
 // coachHome: inbox (Postkasse) and «Ny utøver» live here, only on the coach's athlete list.
-const Header = React.memo(({ user, viewingClient, onLogout, onClearClient, isOffline = false, isClientPreview = false, onToggleClientPreview, previewDisabled = false, hideClientBack = false, hideLogo = false, coachHome = false, onNewAthlete, notificationPermission, isPushEnabled, pushBusy, onEnableNotifications, onToggleNotifications }) => (
+const Header = React.memo(({ user, viewingClient, onLogout, onClearClient, isOffline = false, isClientPreview = false, onToggleClientPreview, previewDisabled = false, hideLogo = false, coachHome = false, onNewAthlete, notificationPermission, isPushEnabled, pushBusy, onEnableNotifications, onToggleNotifications }) => (
     <header className="app-header sticky top-0 z-40 border-b border-surface-200/80 bg-surface-50">
         <div className="app-header-top-inset" aria-hidden="true" />
         {isOffline && (
@@ -29,17 +42,7 @@ const Header = React.memo(({ user, viewingClient, onLogout, onClearClient, isOff
         )}
         {viewingClient ? (
             <div className="header-inner flex flex-nowrap items-center py-3 gap-1 lg:gap-2 duo:py-3.5 duo-lg:py-4">
-                {!hideClientBack && onClearClient && (
-                    <IconButton
-                        onClick={onClearClient}
-                        aria-label="Tilbake til utøverlisten"
-                        title="Tilbake til utøverlisten"
-                        data-testid="header-client-back"
-                        className="-ml-2 shrink-0"
-                    >
-                        <ArrowLeft size={20} aria-hidden="true" />
-                    </IconButton>
-                )}
+                {onClearClient && <ClientListButton onClick={onClearClient} />}
                 <div className="flex-1 min-w-0 text-left">
                     <p className="font-semibold text-ink truncate leading-6">{viewingClient.name}</p>
                     <p className="truncate text-xs leading-4 text-ink-muted">@{viewingClient.username}</p>
@@ -55,7 +58,8 @@ const Header = React.memo(({ user, viewingClient, onLogout, onClearClient, isOff
         ) : (
             <div className="header-inner flex flex-nowrap items-center justify-between gap-2 py-3 duo:py-3.5 duo-lg:py-4">
                 <div className="flex min-w-0 flex-1 items-center gap-2.5">
-                    {!hideLogo && <img src={APP_ICON} alt="" data-testid="header-logo" className="h-8 w-8 shrink-0 rounded-lg" />}
+                    {isClientPreview && onClearClient && <ClientListButton onClick={onClearClient} />}
+                    {!hideLogo && !isClientPreview && <img src={APP_ICON} alt="" data-testid="header-logo" className="h-8 w-8 shrink-0 rounded-lg" />}
                     <p className="min-w-0 truncate font-semibold text-ink">{user.name}</p>
                 </div>
                 <div className="flex shrink-0 items-center gap-1">

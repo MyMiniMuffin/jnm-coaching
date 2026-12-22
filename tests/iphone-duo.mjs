@@ -270,10 +270,10 @@ test('navigation supports wide sidebar, Duo rail, and phone bottom nav', () => {
     assert.match(app, /shell=\{shell\}/);
     assert.match(app, /useShellMode\(\)/);
     assert.match(app, /getBackAction/);
-    assert.match(app, /hideClientBack=\{isRail\}/);
+    assert.match(app, /backAction !== handleClearClient/);
     assert.match(header, /duo:py-3\.5 duo-lg:py-4/);
     assert.doesNotMatch(header, /header-inner[^"]*(?:px-\d|duo:px-)/);
-    assert.match(header, /hideClientBack/);
+    assert.match(header, /<ClientListButton onClick=\{onClearClient\}/);
     assert.match(css, /--app-column-max:\s*28rem/);
     assert.match(css, /--app-gutter-x:\s*1rem/);
     assert.match(css, /\.header-inner \{[\s\S]*?padding-left:\s*var\(--app-gutter-x\)/);

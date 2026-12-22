@@ -105,17 +105,28 @@ const ClientActionsMenu = ({ client, isPending, open, onOpenChange, onArchive, o
     );
 };
 
-const CoachDashboard = React.memo(({ allUsers = [], isLoading, newAthleteRequest = 0, onSelectClient, onAddClient, onDeleteClient, onArchiveClient, onResetPassword }) => {
+const CoachDashboard = React.memo(({ allUsers = [], isLoading, initialListState, onSaveListState, newAthleteRequest = 0, onSelectClient, onAddClient, onDeleteClient, onArchiveClient, onResetPassword }) => {
     const [showModal, setShowModal] = useState(false);
-    const [showArchived, setShowArchived] = useState(false);
+    const [showArchived, setShowArchived] = useState(initialListState?.showArchived ?? false);
     const [isCreating, setIsCreating] = useState(false);
     const [resetTarget, setResetTarget] = useState(null);
     const [isResetting, setIsResetting] = useState(false);
     const [pendingClientAction, setPendingClientAction] = useState(null);
     const [openMenuId, setOpenMenuId] = useState(null);
-    const [searchTerm, setSearchTerm] = useState('');
-    const [sortBy, setSortBy] = useState('unread');
-    const [searchOpen, setSearchOpen] = useState(false);
+    const [searchTerm, setSearchTerm] = useState(initialListState?.searchTerm ?? '');
+    const [sortBy, setSortBy] = useState(initialListState?.sortBy ?? 'unread');
+    const [searchOpen, setSearchOpen] = useState(Boolean(initialListState?.searchTerm));
+
+    const openClient = (client) => {
+        onSaveListState({ showArchived, searchTerm, sortBy, scrollY: window.scrollY });
+        window.scrollTo(0, 0);
+        onSelectClient(client);
+    };
+
+    React.useLayoutEffect(() => {
+        if (initialListState) window.scrollTo(0, initialListState.scrollY);
+    }, [initialListState]);
+
     const searchInputRef = useRef(null);
     const searchButtonRef = useRef(null);
     const confirm = useConfirm();
@@ -186,8 +197,9 @@ const CoachDashboard = React.memo(({ allUsers = [], isLoading, newAthleteRequest
     // (scroll-margin on .coach-search-input clears header + safe area) and keep it there
     // when the keyboard opens or the viewport resizes (fold/unfold). State lives here, not in
     // anything keyed on shell width, so a resize never closes search or clears the query.
+    const focusSearchOnOpen = useRef(false);
     useEffect(() => {
-        if (!searchOpen) return;
+        if (!searchOpen || !focusSearchOnOpen.current) return;
         const input = searchInputRef.current;
         input?.focus();
         input?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
@@ -199,7 +211,10 @@ const CoachDashboard = React.memo(({ allUsers = [], isLoading, newAthleteRequest
         searchButtonRef.current?.focus();
     }, []);
     const toggleSearch = useCallback(() => {
-        if (!searchOpen) setSearchOpen(true);
+        if (!searchOpen) {
+            focusSearchOnOpen.current = true;
+            setSearchOpen(true);
+        }
         else if (searchTerm.trim()) searchInputRef.current?.focus(); // a live filter stays visible
         else closeSearch();
     }, [searchOpen, searchTerm, closeSearch]);
@@ -286,7 +301,7 @@ const CoachDashboard = React.memo(({ allUsers = [], isLoading, newAthleteRequest
 
     return (
         <div className="space-y-3 pb-8 stagger-children">
-            <DeletionRequests allUsers={allUsers} onSelectClient={onSelectClient} />
+            <DeletionRequests allUsers={allUsers} onSelectClient={openClient} />
             {showModal && (
                 <div className="modal-backdrop fixed inset-0 bg-ink/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-fade-in" onClick={closeModal}>
                     <Card className="modal-scroll-panel w-full max-w-sm p-5 sm:p-6 animate-scale-in" onClick={e => e.stopPropagation()} role="dialog" aria-modal="true" aria-labelledby="new-athlete-title">
@@ -440,7 +455,7 @@ const CoachDashboard = React.memo(({ allUsers = [], isLoading, newAthleteRequest
                                         setOpenMenuId(null);
                                         return;
                                     }
-                                    onSelectClient(client);
+                                    openClient(client);
                                 }}
                                 className="flex min-h-11 min-w-11 flex-1 items-center gap-2.5 sm:gap-4 rounded-lg text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-wait"
                             >
