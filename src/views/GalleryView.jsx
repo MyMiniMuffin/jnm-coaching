@@ -50,7 +50,7 @@ const GalleryTimeline = ({ images, compact = false, children }) => {
                             <span className="text-xs font-medium tabular-nums text-ink-muted">{[...weights][0]} kg</span>
                         )}
                     </div>
-                    <div className={compact
+                    <div data-gallery-grid={compact ? 'compact' : 'regular'} className={compact
                         ? 'grid grid-cols-4 sm:grid-cols-5 duo:grid-cols-6 gap-1.5'
                         : 'grid grid-cols-3 sm:grid-cols-4 duo:grid-cols-5 gap-2 sm:gap-3'}>
                         {images.map(img => children(img, img.globalIndex, weights.size > 1))}
@@ -165,13 +165,14 @@ const FullscreenCompareModal = React.memo(({ before, after, daysDiff, weightDiff
                             </span>
                         </div>
                     )}
-                    <div className="bg-white/10 text-white/65 py-2 px-3 sm:px-4 rounded-full text-xs sm:text-sm backdrop-blur-md ring-1 ring-white/10">
+                    <div className="compare-hint bg-white/10 text-white/65 py-2 px-3 sm:px-4 rounded-full text-xs sm:text-sm backdrop-blur-md ring-1 ring-white/10">
                         Zoom og panorer
                     </div>
                     {onDownload && (
                         <button
                             type="button"
                             onClick={onDownload}
+                            aria-label="Last ned begge"
                             className="inline-flex items-center gap-2 py-2 px-3 sm:px-4 rounded-full backdrop-blur-md ring-1 ring-white/10 bg-white/10 text-white text-xs sm:text-sm font-medium hover:bg-white/20"
                         >
                             <DownloadSimple size={18} /><span className="hidden sm:inline">Last ned</span> begge
@@ -531,7 +532,7 @@ const GalleryView = React.memo(({ checkins = [], galleryImages = [], isCoach = f
     // Felles upload-modal (brukes i både tom- og normal-visning)
     const uploadModal = showUploadModal && createPortal(
         <div className="modal-backdrop fixed inset-0 z-[60] flex items-center justify-center bg-ink/60 backdrop-blur-sm animate-fade-in">
-            <Card ref={uploadModalRef} className="flex max-h-full w-full max-w-sm min-w-0 flex-col overflow-hidden animate-scale-in" role="dialog" aria-modal="true" aria-labelledby="upload-images-title">
+            <Card ref={uploadModalRef} className="gallery-upload flex max-h-full w-full max-w-sm min-w-0 flex-col overflow-hidden animate-scale-in" role="dialog" aria-modal="true" aria-labelledby="upload-images-title">
                 <div className="flex shrink-0 items-center justify-between px-6 pb-4 pt-6">
                     <h2 id="upload-images-title" className="text-xl font-display">Last opp bilder</h2>
                     <IconButton onClick={closeUploadModal} aria-label="Lukk" disabled={isUploading}>
@@ -646,7 +647,7 @@ const GalleryView = React.memo(({ checkins = [], galleryImages = [], isCoach = f
                             {viewMode === 'compare' ? 'Trykk på et bilde for å bytte det' : `${allImages.length} ${allImages.length === 1 ? 'bilde' : 'bilder'}`}
                         </p>
                     </div>
-                    <div className="flex flex-wrap items-center gap-2">
+                    <div className="gallery-actions flex flex-wrap items-center gap-2">
                         {viewMode === 'compare' ? (
                             <Button variant="secondary" size="sm" onClick={clearCompare}>
                                 <X size={16} /> Lukk

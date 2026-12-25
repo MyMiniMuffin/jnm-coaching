@@ -1,3 +1,4 @@
+import { useDuoMenu } from '../lib/useDuoMenu';
 import DeletionRequests from '../components/DeletionRequests';
 import React, { useState, useCallback, useMemo, useEffect, useRef } from 'react';
 import { X, Trash, User, CaretRight, CircleNotch, Key, MagnifyingGlass, ArrowsDownUp, DotsThree, TrayArrowUp, Archive } from '@phosphor-icons/react';
@@ -28,6 +29,7 @@ const RecentActivityDot = ({ lastActiveAt }) => {
 
 const ClientActionsMenu = ({ client, isPending, open, onOpenChange, onArchive, onReset, onDelete }) => {
     const menuRef = useRef(null);
+    useDuoMenu(menuRef, open);
 
     useEffect(() => {
         if (!open) return;
@@ -372,7 +374,7 @@ const CoachDashboard = React.memo(({ allUsers = [], isLoading, initialListState,
                         >
                             <MagnifyingGlass size={20} aria-hidden="true" />
                         </IconButton>
-                        <div className={`relative isolate inline-flex min-h-11 min-w-11 shrink-0 touch-manipulation items-center justify-center rounded-full text-ink-muted transition-colors focus-within:ring-2 focus-within:ring-accent active:bg-surface-200 [@media(hover:hover)_and_(pointer:fine)]:hover:bg-surface-100 [@media(hover:hover)_and_(pointer:fine)]:hover:text-ink ${sortBy !== 'unread' ? 'bg-surface-200 text-ink' : ''}`}>
+                        <div className={`coach-sort relative isolate inline-flex min-h-11 min-w-11 shrink-0 touch-manipulation items-center justify-center rounded-full text-ink-muted transition-colors focus-within:ring-2 focus-within:ring-accent active:bg-surface-200 [@media(hover:hover)_and_(pointer:fine)]:hover:bg-surface-100 [@media(hover:hover)_and_(pointer:fine)]:hover:text-ink ${sortBy !== 'unread' ? 'bg-surface-200 text-ink' : ''}`}>
                             <ArrowsDownUp size={20} aria-hidden="true" className="pointer-events-none" />
                             {/* Native select overlay (iOS picker): fills the whole 44×44 target, sits above the icon,
                                 16px+ so iOS does not zoom, opacity 0.01 not 0 (iOS can drop taps on fully transparent controls). */}
@@ -417,7 +419,7 @@ const CoachDashboard = React.memo(({ allUsers = [], isLoading, initialListState,
             )}
 
             {/* Client List */}
-            <div className="space-y-2 duo:grid duo:grid-cols-2 duo:gap-3 duo:space-y-0 duo-split-grid">
+            <div className="coach-list space-y-2 duo:grid duo:grid-cols-2 duo:gap-3 duo:space-y-0 duo-split-grid">
                 {displayedClients.length === 0 && isLoading ? (
                     <div className="space-y-2 animate-pulse duo:col-span-2 duo:grid duo:grid-cols-2 duo:gap-3 duo:space-y-0 duo-split-grid" aria-label="Laster utøvere" role="status">
                         {[1, 2, 3, 4].map(i => (
@@ -431,7 +433,7 @@ const CoachDashboard = React.memo(({ allUsers = [], isLoading, initialListState,
                         ))}
                     </div>
                 ) : displayedClients.length === 0 ? (
-                    <div className="duo:col-span-2">
+                    <div className="coach-list-empty duo:col-span-2">
                     <EmptyState
                         icon={User}
                         title={searchTerm ? 'Ingen treff' : (showArchived ? 'Ingen arkiverte utøvere' : 'Ingen utøvere ennå')}

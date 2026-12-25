@@ -1,3 +1,4 @@
+import { useDuoMenu } from '../lib/useDuoMenu';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, DotsThree, PencilSimple, Plus, Trash, X } from '@phosphor-icons/react';
 import { Button, IconButton } from '../components/ui';
@@ -11,6 +12,7 @@ const MENU_ITEM = 'flex min-h-11 w-full touch-manipulation items-center gap-2 ro
 const PlanMenu = ({ label, disabled, canDelete, newLabel, onNew, onRename, onDelete }) => {
     const [open, setOpen] = useState(false);
     const menuRef = useRef(null);
+    useDuoMenu(menuRef, open);
 
     useEffect(() => {
         if (!open) return;

@@ -195,7 +195,7 @@ const ImageModal = React.memo(({ images, initialIndex, onClose, canDownload = fa
                 className="absolute z-[120] flex items-center gap-2"
                 style={{
                     top: 'calc(env(safe-area-inset-top, 20px) + 12px)',
-                    right: 'calc(env(safe-area-inset-right, 0px) + 1rem)',
+                    right: 'calc(var(--viewer-right, env(safe-area-inset-right, 0px)) + 1rem)',
                 }}
             >
                 {canDownload && <button
@@ -230,7 +230,7 @@ const ImageModal = React.memo(({ images, initialIndex, onClose, canDownload = fa
                 </div>
             )}
 
-            <div className="relative z-10 flex-1 min-h-0 w-full px-0 pt-[calc(env(safe-area-inset-top,0px)+4.25rem)] pb-[calc(env(safe-area-inset-bottom,0px)+4.75rem)] sm:px-6">
+            <div className="viewer-stage relative z-10 flex-1 min-h-0 w-full px-0 pt-[calc(env(safe-area-inset-top,0px)+4.25rem)] pb-[calc(env(safe-area-inset-bottom,0px)+4.75rem)] sm:px-6">
                 <TransformWrapper
                     key={index}
                     ref={zoomRef}
@@ -319,7 +319,7 @@ const ImageModal = React.memo(({ images, initialIndex, onClose, canDownload = fa
                         onClick={handleNext}
                         aria-label="Vis neste bilde"
                         className={NAV_BTN_CLASS}
-                        style={{ right: 'calc(env(safe-area-inset-right, 0px) + 0.75rem)' }}
+                        style={{ right: 'calc(var(--viewer-right, env(safe-area-inset-right, 0px)) + 0.75rem)' }}
                     >
                         <CaretRight size={26} />
                     </button>
@@ -328,7 +328,7 @@ const ImageModal = React.memo(({ images, initialIndex, onClose, canDownload = fa
                     className="absolute z-[110] flex justify-center"
                     style={{
                         left: 'calc(env(safe-area-inset-left, 0px) + 0.75rem)',
-                        right: 'calc(env(safe-area-inset-right, 0px) + 0.75rem)',
+                        right: 'calc(var(--viewer-right, env(safe-area-inset-right, 0px)) + 0.75rem)',
                         bottom: 'calc(env(safe-area-inset-bottom, 0px) + 0.75rem)',
                     }}
                 >
