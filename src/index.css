@@ -1204,3 +1204,179 @@ html[data-device="duo"] .app-content :is(input, textarea, select) {
         padding-top: 0.75rem;
     }
 }
+
+/* Coach and athlete views share the same content width on Duo. */
+html[data-device="duo"] .exercise-sets {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+html[data-device="duo"] .plan-editor button[aria-haspopup],
+html[data-device="duo"] .food-choice button,
+html[data-device="duo"] .plan-editor textarea {
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+}
+
+html[data-device="duo"] .food-row {
+    grid-template-columns: 1.5rem minmax(0, 1fr) 2.75rem;
+}
+
+html[data-device="duo"] .plan-editor textarea {
+    font-size: 1rem;
+}
+
+html[data-device="duo"] .plan-tools-toggle {
+    display: flex;
+}
+
+html[data-device="duo"] .plan-tools-toggle[aria-expanded="false"] + div {
+    display: none;
+}
+
+html[data-device="duo"] .plan-sections[data-plan-type="diet"] {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+    gap: 1.25rem;
+}
+
+html[data-device="duo"] .plan-sections[data-plan-type="diet"] > section {
+    margin-top: 0;
+    border-top: 1px solid theme('colors.surface.200');
+    padding-top: 0.75rem;
+}
+
+html[data-device="duo"] .plan-sections[data-plan-type="diet"] > section > ul > li {
+    padding-block: 0.25rem;
+    font-size: 0.9375rem;
+    line-height: 1.375rem;
+}
+
+html[data-device="duo"] [data-gallery-grid="regular"] {
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 7.5rem), 1fr));
+}
+
+html[data-device="duo"] .gallery-upload form button {
+    padding-inline: 0.5rem;
+    min-height: 2.75rem;
+}
+
+html[data-device="duo"] [aria-labelledby="fullscreen-compare-title"] footer button {
+    min-height: 2.75rem;
+}
+
+@media (max-width: 520px) {
+    html[data-device="duo"] .client-list-label,
+    html[data-device="duo"] .compare-hint,
+    html[data-device="duo"] .food-row > span:first-child {
+        display: none;
+    }
+
+    html[data-device="duo"] [data-testid="header-client-back"] {
+        min-width: 2.75rem;
+        justify-content: center;
+        padding: 0;
+        margin: 0;
+    }
+
+    html[data-device="duo"] .food-row {
+        grid-template-columns: minmax(0, 1fr) 2.75rem;
+        gap: 0.25rem;
+    }
+
+    html[data-device="duo"] .food-choice {
+        margin-left: 0;
+        padding-left: 0.25rem;
+        gap: 0.25rem;
+    }
+
+    html[data-device="duo"] .editor-save .header-inner > p {
+        overflow: visible;
+        white-space: normal;
+        font-size: 0.75rem;
+        line-height: 1rem;
+    }
+
+    html[data-device="duo"] .gallery-upload > :is(div, form) {
+        padding-inline: 0.875rem;
+    }
+
+    html[data-device="duo"] .gallery-actions {
+        gap: 0.25rem;
+    }
+
+    html[data-device="duo"] .gallery-actions button {
+        padding-inline: 0.5rem;
+        min-width: 2.75rem;
+    }
+}
+
+@media (min-width: 700px) {
+    html[data-device="duo"] :is(.coach-list, .coach-list > [role="status"]) {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.75rem;
+    }
+
+    html[data-device="duo"] .coach-list > *,
+    html[data-device="duo"] .coach-list > [role="status"] > * {
+        margin-top: 0;
+        min-width: 0;
+    }
+
+    html[data-device="duo"] .coach-list > :is([role="status"], .coach-list-empty) {
+        grid-column: 1 / -1;
+    }
+
+    html[data-device="duo"] .gallery-upload {
+        max-width: 38rem;
+    }
+
+    html[data-device="duo"] .gallery-upload form {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+        gap: 1rem;
+    }
+
+    html[data-device="duo"] .gallery-upload form > div {
+        margin-top: 0;
+    }
+
+    html[data-device="duo"] .gallery-upload form > div:last-child {
+        grid-column: 1 / -1;
+    }
+}
+
+@media (max-height: 500px) and (orientation: landscape) {
+    html[data-device="duo"] .gallery-upload > div:first-child {
+        padding-block: 0.25rem;
+    }
+}
+
+/* The native rail remains above the web view, including full-screen photos. */
+html[data-native-rail="true"] [aria-labelledby="image-viewer-title"] {
+    --viewer-right: var(--app-rail-reserve);
+}
+
+html[data-native-rail="true"] .viewer-stage,
+html[data-native-rail="true"] [aria-labelledby="fullscreen-compare-title"] > :is(header, main, footer) {
+    padding-right: var(--app-rail-reserve);
+}
+
+html[data-native-rail="true"] .viewer-loading-close {
+    right: calc(var(--app-rail-reserve) + 1rem);
+}
+
+@media (max-width: 480px) {
+    html[data-device="duo"] .weight-summary > * {
+        padding: 0.75rem;
+    }
+
+    html[data-device="duo"] .weight-summary .tabular-nums {
+        font-size: 1.25rem;
+    }
+
+    html[data-device="duo"] .weight-summary svg {
+        display: none;
+    }
+}

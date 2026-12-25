@@ -14,7 +14,7 @@ const ClientListButton = ({ onClick }) => (
         className="mr-1 inline-flex min-h-11 shrink-0 touch-manipulation items-center gap-1 rounded-full bg-accent/10 px-3 text-sm font-semibold text-accent transition-colors active:bg-accent/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent [@media(hover:hover)_and_(pointer:fine)]:hover:bg-accent/15"
     >
         <ArrowLeft size={16} weight="bold" aria-hidden="true" />
-        Utøvere
+        <span className="client-list-label">Utøvere</span>
     </button>
 );
 

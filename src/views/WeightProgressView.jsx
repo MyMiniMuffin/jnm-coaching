@@ -177,7 +177,7 @@ const WeightProgressView = React.memo(({ checkins = EMPTY_LIST, periods = EMPTY_
                 <PageTitle>Vektutvikling</PageTitle>
             </div>
 
-            <div className="grid grid-cols-2 gap-3 sm:gap-4">
+            <div className="weight-summary grid grid-cols-2 gap-3 sm:gap-4">
                 <Card className="p-4 sm:p-5">
                     <p className="section-label mb-1">Total endring</p>
                     <div className={`text-xl min-[390px]:text-2xl font-semibold tabular-nums flex items-center gap-2 max-[389px]:[&>svg]:hidden ${totalChange === null || isSame ? 'text-ink-muted' : 'text-ink'}`}>

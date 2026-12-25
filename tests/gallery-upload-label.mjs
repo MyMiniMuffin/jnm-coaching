@@ -102,7 +102,7 @@ const BASE_ATHLETE_DATA = {
     galleryImages: [],
 };
 
-async function installMocks(page) {
+async function installMocks(page, { dietPlan = '', athletes = [ATHLETE] } = {}) {
     const addGalleryRequests = [];
     const serverGalleryImages = [];
     let uploadSeq = 0;
@@ -120,11 +120,12 @@ async function installMocks(page) {
         const request = route.request();
         const url = request.url();
 
+        if (url.includes('/account-deletion')) return route.fulfill({ json: [] });
         if (url.includes('/users')) {
             return route.fulfill({
                 status: 200,
                 contentType: 'application/json',
-                body: JSON.stringify([COACH, ATHLETE]),
+                body: JSON.stringify([COACH, ...athletes]),
             });
         }
 
@@ -171,6 +172,7 @@ async function installMocks(page) {
                 contentType: 'application/json',
                 body: JSON.stringify({
                     ...BASE_ATHLETE_DATA,
+                    dietPlan,
                     galleryImages: serverGalleryImages,
                 }),
             });
@@ -333,6 +335,7 @@ test('Playwright: coach gallery upload respects empty, whitespace, and custom la
         assert.equal(await labelInput.inputValue(), '', 'reopening upload modal should reset label to empty');
 
         for (const viewport of [
+            { width: 844, height: 390, device: 'duo' },
             { width: 720, height: 1024, device: 'duo' },
             { width: 1024, height: 720, device: 'duo' },
             { width: 704, height: 1024, device: 'duo' },
@@ -342,6 +345,19 @@ test('Playwright: coach gallery upload respects empty, whitespace, and custom la
         ]) {
             await page.setViewportSize(viewport);
             await page.goto(`${preview.base}/?device=${viewport.device}`, { waitUntil: 'networkidle' });
+            if (viewport.width === 390) {
+                const tile = page.getByRole('button', { name: /^Vis Uke 4 forfra/ });
+                assert.ok((await tile.boundingBox()).width >= 120);
+                await page.evaluate(() => document.documentElement.setAttribute('data-native-rail', 'true'));
+                await tile.click();
+                await lightbox.locator('#image-viewer-title').waitFor({ state: 'attached' });
+                for (const button of await lightbox.getByRole('button').all()) {
+                    const box = await button.boundingBox();
+                    if (box) assert.ok(box.x + box.width <= viewport.width - 70, 'viewer clears native rail');
+                }
+                await page.getByRole('button', { name: 'Lukk bildevisning' }).click();
+                await lightbox.waitFor({ state: 'hidden' });
+            }
             await page.getByRole('button', { name: /Last opp/ }).first().click();
             await uploadDialog.waitFor();
             if (viewport.native) {
@@ -476,6 +492,7 @@ test('Playwright: coach gallery upload respects empty, whitespace, and custom la
             );
         }
 
+        await t.test('Coach can edit a meal, open action menus and filter athletes across folds', () => checkCoachDuo(browser, preview.base));
         assert.equal(pageErrors.length, 0, `uncaught page errors: ${pageErrors.join(' | ')}`);
         assert.equal(consoleErrors.length, 0, `console errors: ${consoleErrors.join(' | ')}`);
 
@@ -489,3 +506,61 @@ test('Playwright: coach gallery upload respects empty, whitespace, and custom la
         await preview.stop();
     }
 });
+
+async function checkCoachDuo(browser, base) {
+    const context = await browser.newContext({ viewport: { width: 760, height: 900 }, hasTouch: true });
+    const page = await context.newPage();
+    const button = name => page.getByRole('button', { name, exact: true }).first();
+    const item = '100 gram havregryn med melk og friske blåbær';
+    const dietPlan = JSON.stringify({
+        format: 'jnm-plan', version: 1,
+        sections: ['Frokost', 'Lunsj'].map(title => ({ title, items: [{ text: item, subItems: [] }] })),
+    });
+    const athletes = [ATHLETE, ...Array.from({ length: 12 }, (_, i) => ({
+        ...ATHLETE, id: 100 + i, name: 'Testutøver ' + i, username: 'test' + i,
+    }))];
+    try {
+        await installMocks(page, { dietPlan, athletes });
+        await seedCoachGallerySession(page);
+        await page.goto(base + '/?device=duo', { waitUntil: 'networkidle' });
+        await button('Mat').click();
+        const meals = page.getByTestId('plan-section');
+        await meals.nth(1).waitFor();
+        assert.equal(await meals.first().evaluate(el => el.offsetTop === el.nextElementSibling.offsetTop), true);
+        await button('Rediger').click();
+        const field = page.getByRole('textbox', { name: 'Matvare 1' }).first();
+        await field.waitFor();
+        const wideHeight = await field.evaluate(el => el.clientHeight);
+        await page.setViewportSize({ width: 390, height: 844 });
+        await page.waitForFunction(() => {
+            const el = document.querySelector('textarea[data-item-field="text"]');
+            return el && el.scrollHeight <= el.clientHeight;
+        });
+        assert.ok(await field.evaluate(el => el.clientHeight) > wideHeight);
+        assert.equal(await field.inputValue(), item);
+        await button('Handlinger for matvare 1').click();
+        const menu = page.getByRole('menu');
+        const box = await menu.boundingBox();
+        assert.ok(box.y + box.height <= (await page.locator('.editor-save').boundingBox()).y);
+        await page.keyboard.press('Escape');
+        await button('Avbryt').click();
+        await button('Tilbake til utøverlisten').click();
+        await page.setViewportSize({ width: 760, height: 900 });
+        const actions = page.getByRole('button', { name: /^Flere handlinger for/ });
+        await actions.nth(12).waitFor();
+        const first = await actions.first().boundingBox();
+        assert.ok((await actions.nth(1).boundingBox()).x > first.x + 200);
+        await actions.last().click();
+        const popup = await menu.boundingBox();
+        assert.ok(popup.y >= 0 && popup.y + popup.height <= 900);
+        await page.keyboard.press('Escape');
+        await button('Søk etter utøver').click();
+        const search = page.getByRole('searchbox');
+        await search.fill('Galleri');
+        await page.setViewportSize({ width: 390, height: 844 });
+        assert.equal(await search.inputValue(), 'Galleri');
+        assert.equal(await actions.count(), 1);
+    } finally {
+        await context.close();
+    }
+}

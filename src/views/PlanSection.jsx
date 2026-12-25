@@ -1,3 +1,5 @@
+import { isDuoDevice } from '../lib/shellMode';
+import { useDuoMenu } from '../lib/useDuoMenu';
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { ForkKnife, Barbell, PencilSimple, CircleNotch, Check, FileText, Plus, Trash, ArrowUp, ArrowDown, ListChecks, DownloadSimple, UploadSimple, ArrowBendDownRight, DotsThree } from '@phosphor-icons/react';
 import { Card, Button, EmptyState, TextArea } from '../components/ui';
@@ -53,6 +55,7 @@ const SmallIconButton = ({ label, disabled = false, tone = 'neutral', compact = 
 const RowMenu = ({ label, items }) => {
     const [open, setOpen] = useState(false);
     const menuRef = useRef(null);
+    useDuoMenu(menuRef, open);
 
     useEffect(() => {
         if (!open) return;
@@ -117,8 +120,22 @@ const AutoGrowTextarea = ({ value, onChange, ...props }) => {
     useEffect(() => {
         const field = ref.current;
         if (!field) return;
-        field.style.height = 'auto';
-        field.style.height = `${field.scrollHeight}px`;
+        const duo = isDuoDevice();
+        const resize = () => {
+            field.style.height = 'auto';
+            const border = duo ? field.offsetHeight - field.clientHeight : 0;
+            field.style.height = `${field.scrollHeight + border}px`;
+        };
+        resize();
+        if (!duo) return;
+        let width = field.clientWidth;
+        const observer = new ResizeObserver(() => {
+            if (field.clientWidth === width) return;
+            width = field.clientWidth;
+            resize();
+        });
+        observer.observe(field);
+        return () => observer.disconnect();
     }, [value]);
 
     return (
@@ -138,6 +155,7 @@ const PlanSection = React.memo(({ type, content, onSave, isReadOnly, isArchived 
     const [isSaving, setIsSaving] = useState(false);
     const [draft, setDraft] = useState(() => parsePlan(content, type));
     const [saveState, setSaveState] = useState('idle');
+    const [showTools, setShowTools] = useState(false);
     const [showTextImport, setShowTextImport] = useState(false);
     const [importText, setImportText] = useState('');
     const [importError, setImportError] = useState('');
@@ -177,6 +195,7 @@ const PlanSection = React.memo(({ type, content, onSave, isReadOnly, isArchived 
         setShowTextImport(false);
         setImportText('');
         setImportError('');
+        setShowTools(false);
         setIsEditing(true);
         onEditingChange?.(true);
     }, [content, onEditingChange, type]);
@@ -478,21 +497,28 @@ const PlanSection = React.memo(({ type, content, onSave, isReadOnly, isArchived 
                 {headerExtra}
 
                 {isEditing && !isReadOnly && (
-                    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-surface-100 bg-white px-5 py-3.5">
-                        <div>
-                            <p className="text-sm text-ink-muted">{editorHint}</p>
-                        </div>
-                        <div className="flex flex-wrap gap-2">
-                            <input ref={importFileRef} type="file" accept="text/plain,.txt" className="hidden" onChange={handleImportFile} />
-                            <Button variant="ghost" size="sm" onClick={handleExportText} disabled={draft.sections.length === 0}>
-                                <DownloadSimple size={16} /> Eksporter
-                            </Button>
-                            <Button variant="secondary" size="sm" onClick={handleOpenTextImport}>
-                                <UploadSimple size={16} /> Importer tekst
-                            </Button>
-                            <Button variant="secondary" size="sm" onClick={insertTemplate}>
-                                <FileText size={16} /> Bruk forslag
-                            </Button>
+                    <div className="plan-tools border-b border-surface-100 bg-white">
+                        <button type="button" className="plan-tools-toggle hidden min-h-11 w-full items-center justify-between px-4 text-sm font-medium"
+                            aria-expanded={showTools} onClick={() => setShowTools(value => !value)}>
+                            Import, eksport og forslag
+                            <span aria-hidden="true">{showTools ? '−' : '+'}</span>
+                        </button>
+                        <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5">
+                            <div>
+                                <p className="text-sm text-ink-muted">{editorHint}</p>
+                            </div>
+                            <div className="flex flex-wrap gap-2">
+                                <input ref={importFileRef} type="file" accept="text/plain,.txt" className="hidden" onChange={handleImportFile} />
+                                <Button variant="ghost" size="sm" onClick={handleExportText} disabled={draft.sections.length === 0}>
+                                    <DownloadSimple size={16} /> Eksporter
+                                </Button>
+                                <Button variant="secondary" size="sm" onClick={handleOpenTextImport}>
+                                    <UploadSimple size={16} /> Importer tekst
+                                </Button>
+                                <Button variant="secondary" size="sm" onClick={insertTemplate}>
+                                    <FileText size={16} /> Bruk forslag
+                                </Button>
+                            </div>
                         </div>
                     </div>
                 )}
@@ -567,7 +593,7 @@ const PlanSection = React.memo(({ type, content, onSave, isReadOnly, isArchived 
                             );
                         })()
                     ) : isEditing && !isReadOnly ? (
-                        <div className="space-y-8">
+                        <div className="plan-editor space-y-8">
                             {displayPlan.sections.map((section, sectionIndex) => (
                                 <div key={section.key} data-section={sectionIndex}>
                                     <div className="mb-4">
@@ -603,7 +629,7 @@ const PlanSection = React.memo(({ type, content, onSave, isReadOnly, isArchived 
                                             </div>
                                         )}
                                         {type === 'diet' && section.items.length > 0 && (
-                                            <div className="grid grid-cols-[1.5rem_minmax(0,1fr)_2.75rem] sm:grid-cols-[1.5rem_minmax(0,1fr)_2.5rem] gap-2 rounded-lg bg-surface-50 px-3 py-2">
+                                            <div className="food-row grid grid-cols-[1.5rem_minmax(0,1fr)_2.75rem] sm:grid-cols-[1.5rem_minmax(0,1fr)_2.5rem] gap-2 rounded-lg bg-surface-50 px-3 py-2">
                                                 <span className="section-label text-center">Nr.</span>
                                                 <span className="section-label">Matvare / mengde</span>
                                                 <span className="sr-only">Handlinger</span>
@@ -665,7 +691,7 @@ const PlanSection = React.memo(({ type, content, onSave, isReadOnly, isArchived 
                                                 </div>
                                             ) : (
                                                 <div key={item.key} className="border-b border-surface-100 py-2 sm:px-3 last:border-b-0">
-                                                    <div className="grid grid-cols-[1.5rem_minmax(0,1fr)_2.75rem] sm:grid-cols-[1.5rem_minmax(0,1fr)_2.5rem] items-start gap-2">
+                                                    <div className="food-row grid grid-cols-[1.5rem_minmax(0,1fr)_2.75rem] sm:grid-cols-[1.5rem_minmax(0,1fr)_2.5rem] items-start gap-2">
                                                         <span className="flex h-10 items-center justify-center text-xs tabular-nums text-ink-faint">{String(itemIndex + 1).padStart(2, '0')}</span>
                                                         <AutoGrowTextarea
                                                             aria-label={`Matvare ${itemIndex + 1}`}
@@ -689,7 +715,7 @@ const PlanSection = React.memo(({ type, content, onSave, isReadOnly, isArchived 
                                                     </div>
 
                                                     {(item.subItems || []).map((subItem, subItemIndex) => (
-                                                        <div key={subItem.key} className="ml-2 mt-2 flex items-start gap-2 border-l border-surface-200 pl-2 sm:ml-8 sm:pl-3">
+                                                        <div key={subItem.key} className="food-choice ml-2 mt-2 flex items-start gap-2 border-l border-surface-200 pl-2 sm:ml-8 sm:pl-3">
                                                             <ArrowBendDownRight className="mt-3 shrink-0 text-ink-faint" size={13} />
                                                             <AutoGrowTextarea
                                                                 aria-label={`Valg ${subItemIndex + 1} for matvare ${itemIndex + 1}`}
@@ -749,7 +775,7 @@ const PlanSection = React.memo(({ type, content, onSave, isReadOnly, isArchived 
                             </Button>
                         </div>
                     ) : (
-                        <div className="plan-sections space-y-4" data-testid="plan-sections">
+                        <div data-plan-type={type} className="plan-sections space-y-4" data-testid="plan-sections">
                             {displayPlan.sections.map(section => (
                                 <section key={section.key} className="min-w-0" data-testid="plan-section">
                                     {section.title && (
@@ -769,7 +795,7 @@ const PlanSection = React.memo(({ type, content, onSave, isReadOnly, isArchived 
                                                             <span className="min-w-0 break-words whitespace-pre-wrap font-medium" data-testid="plan-exercise-name">
                                                                 <ExerciseName text={item.text} />
                                                             </span>
-                                                            <span className="min-w-0 break-words text-center font-semibold tabular-nums text-ink">{item.sets || '—'}</span>
+                                                            <span className="exercise-sets text-center font-semibold tabular-nums text-ink">{item.sets || '—'}</span>
                                                             <span className="min-w-0 break-words text-center font-semibold tabular-nums leading-5 text-ink">{item.reps || '—'}</span>
                                                         </li>
                                                     ))}
@@ -804,7 +830,7 @@ const PlanSection = React.memo(({ type, content, onSave, isReadOnly, isArchived 
 
             {isEditing && !isReadOnly && (
                 <div
-                    className="plan-save-bar fixed inset-x-0 z-40 border-t border-surface-200/80 bg-surface-50/95 backdrop-blur-xl"
+                    className="plan-save-bar editor-save fixed inset-x-0 z-40 border-t border-surface-200/80 bg-surface-50/95 backdrop-blur-xl"
                     style={{ bottom: 'calc(4.35rem + env(safe-area-inset-bottom, 0px))' }}
                 >
                     <div className="header-inner mx-auto flex items-center gap-2 py-2.5">
