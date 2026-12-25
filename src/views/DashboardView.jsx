@@ -719,7 +719,7 @@ const DashboardView = React.memo(({
     }, [onUpdateData, toast]);
 
     return (
-        <div className="space-y-5 pb-32 duo:pb-8 stagger-children">
+        <div className="dashboard space-y-5 pb-32 duo:pb-8 stagger-children">
             {/* Period Management Modal */}
             {showPeriodModal && (
                 <PeriodManagementModal
@@ -875,7 +875,7 @@ const DashboardView = React.memo(({
             )}
 
             {(!showOnboardingChecklist || hasFirstReport) && (
-                <Card className="flex flex-wrap items-center justify-between gap-4 p-5">
+                <Card className="dashboard-week flex flex-wrap items-center justify-between gap-4 p-5">
                     <div className="min-w-0">
                         <p className="section-label">Denne uken</p>
                         <p className="mt-1 font-semibold">

@@ -14,7 +14,7 @@ export const SegmentedControl = React.memo(({ label, hint, value, onChange, opti
             <div
                 data-testid={wrap ? 'rating-scale' : undefined}
                 className={wrap
-                    ? 'grid grid-cols-5 sm:grid-cols-10 duo:grid-cols-5 duo-lg:grid-cols-10 gap-1 rounded-xl bg-surface-100 p-1'
+                    ? 'rating-options grid grid-cols-5 sm:grid-cols-10 duo:grid-cols-5 duo-lg:grid-cols-10 gap-1 rounded-xl bg-surface-100 p-1'
                     : 'flex gap-1 rounded-xl bg-surface-100 p-1'
                 }
             >
@@ -25,6 +25,7 @@ export const SegmentedControl = React.memo(({ label, hint, value, onChange, opti
                             key={opt}
                             type="button"
                             data-testid={wrap ? 'rating-option' : undefined}
+                            aria-pressed={isSelected}
                             onClick={() => {
                                 if (isSelected) return;
                                 haptic('toggle');

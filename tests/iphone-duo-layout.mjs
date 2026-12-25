@@ -766,6 +766,36 @@ test('Playwright: Duo layout across viewports', { timeout: 300_000 }, async (t) 
                         `render loop: ${pageErrors.join(' | ')}`
                     );
 
+                    // Leave room for the Duo status column even in headless Chromium.
+                    if (wantRail) {
+                        await page.evaluate(() => document.documentElement.style.setProperty('--app-rail-col', '84px'));
+                    }
+                    if (vp.width >= 700) {
+                        const hero = await page.locator('.hero-tint').boundingBox();
+                        const week = await page.getByRole('button', { name: 'Fyll ut ukesrapport' }).boundingBox();
+                        assert.ok(week.x >= hero.x + hero.width, 'weekly action beside progress');
+                    }
+
+                    await clickNav(page, 'Trening');
+                    const bench = page.getByText('Benkpress', { exact: true });
+                    await bench.waitFor();
+                    assert.ok(await bench.evaluate(el => el.offsetHeight <= parseFloat(getComputedStyle(el).lineHeight) + 1),
+                        'exercise name fits on one line');
+
+                    await clickNav(page, 'Rapport');
+                    const scale = page.getByTestId('rating-scale').first();
+                    await scale.waitFor();
+                    const sizes = await page.locator('button[data-testid="rating-option"], button[aria-label^="Øk "], button[aria-label^="Reduser "]')
+                        .evaluateAll(nodes => nodes.map(el => [el.offsetWidth, el.offsetHeight]));
+                    assert.equal(sizes.length, 34);
+                    assert.ok(sizes.every(([w, h]) => w >= 44 && h >= 44), 'ratings and counters have 44px targets');
+                    const rows = await scale.evaluate(el => new Set([...el.children].map(button => button.offsetTop)).size);
+                    assert.equal(rows, vp.width < 700 ? 2 : 1);
+                    const score = scale.getByRole('button', { name: '8', exact: true });
+                    await score.click();
+                    assert.equal(await score.getAttribute('aria-pressed'), 'true');
+                    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'no horizontal scrolling');
+
                     const stored = await page.evaluate(() => ({
                         local: localStorage.getItem('jnm_device_override'),
                         session: sessionStorage.getItem('jnm_device_override'),

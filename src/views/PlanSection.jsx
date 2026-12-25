@@ -749,7 +749,7 @@ const PlanSection = React.memo(({ type, content, onSave, isReadOnly, isArchived 
                             </Button>
                         </div>
                     ) : (
-                        <div className="space-y-4" data-testid="plan-sections">
+                        <div className="plan-sections space-y-4" data-testid="plan-sections">
                             {displayPlan.sections.map(section => (
                                 <section key={section.key} className="min-w-0" data-testid="plan-section">
                                     {section.title && (
@@ -758,18 +758,18 @@ const PlanSection = React.memo(({ type, content, onSave, isReadOnly, isArchived 
                                     {section.items.length > 0 && (
                                         type === 'workout' && section.items.some(item => item.sets || item.reps) ? (
                                             <div className={`${section.title ? 'mt-2' : ''} min-w-0`}>
-                                                <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_3.75rem_5rem] gap-2 rounded-lg bg-surface-50 px-3 py-2 sm:grid-cols-[minmax(0,1fr)_4.5rem_6.5rem]">
+                                                <div className="exercise-row grid min-w-0 grid-cols-[minmax(0,1fr)_3.75rem_5rem] gap-2 rounded-lg bg-surface-50 px-3 py-2 sm:grid-cols-[minmax(0,1fr)_4.5rem_6.5rem]">
                                                     <span className="section-label min-w-0">Øvelse</span>
                                                     <span className="section-label text-center">Sett</span>
                                                     <span className="section-label text-center">Reps</span>
                                                 </div>
                                                 <ul className="divide-y divide-surface-100">
                                                     {section.items.map(item => (
-                                                        <li key={item.key} className="grid min-w-0 grid-cols-[minmax(0,1fr)_3.75rem_5rem] items-center gap-2 px-3 py-2 text-sm leading-5 text-ink/85 sm:grid-cols-[minmax(0,1fr)_4.5rem_6.5rem]">
+                                                        <li key={item.key} className="exercise-row grid min-w-0 grid-cols-[minmax(0,1fr)_3.75rem_5rem] items-center gap-2 px-3 py-2 text-sm leading-5 text-ink/85 sm:grid-cols-[minmax(0,1fr)_4.5rem_6.5rem]">
                                                             <span className="min-w-0 break-words whitespace-pre-wrap font-medium" data-testid="plan-exercise-name">
                                                                 <ExerciseName text={item.text} />
                                                             </span>
-                                                            <span className="text-center font-semibold tabular-nums text-ink">{item.sets || '—'}</span>
+                                                            <span className="min-w-0 break-words text-center font-semibold tabular-nums text-ink">{item.sets || '—'}</span>
                                                             <span className="min-w-0 break-words text-center font-semibold tabular-nums leading-5 text-ink">{item.reps || '—'}</span>
                                                         </li>
                                                     ))}

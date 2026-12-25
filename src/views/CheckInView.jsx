@@ -107,7 +107,7 @@ const CheckinFields = ({
     isUploading = false,
     onOpenImage
 }) => (
-    <div className="space-y-5">
+    <div className="checkin-fields space-y-5">
         <div>
             <label htmlFor="checkin-weight" className="block text-sm font-medium text-ink-muted mb-2">Vekt (kg)</label>
             <div className="relative">
@@ -163,7 +163,7 @@ const CheckinFields = ({
             options={OPTIONS_1_TO_10}
         />
 
-        <div className="grid grid-cols-2 gap-4">
+        <div className="checkin-sessions grid grid-cols-2 gap-4">
             <SessionStepper
                 label="Styrkeøkter"
                 value={values.strengthSessions}
@@ -804,7 +804,7 @@ const CheckInView = React.memo(({
                             </div>
                         </Card>
                     )}
-                    <Card className="p-5 space-y-5">
+                    <Card className="checkin-form-card p-5 space-y-5">
                         <div className="flex items-start justify-between gap-3">
                             <div>
                                 <h3 className="section-title">{formHasReport ? 'Ny rapport' : 'Ukesrapport'}</h3>
