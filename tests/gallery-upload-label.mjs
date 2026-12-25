@@ -335,6 +335,8 @@ test('Playwright: coach gallery upload respects empty, whitespace, and custom la
         assert.equal(await labelInput.inputValue(), '', 'reopening upload modal should reset label to empty');
 
         for (const viewport of [
+            { width: 669, height: 951, device: 'duo' },
+            { width: 678, height: 466, device: 'duo' },
             { width: 844, height: 390, device: 'duo' },
             { width: 720, height: 1024, device: 'duo' },
             { width: 1024, height: 720, device: 'duo' },
@@ -412,6 +414,7 @@ test('Playwright: coach gallery upload respects empty, whitespace, and custom la
                 });
 
                 const controls = [dateEl, dialog.querySelector('button'), buttons[buttons.length - 1]];
+                const formHeight = form.scrollHeight - form.clientHeight;
                 const controlRects = controls.map(el => {
                     el.scrollIntoView({ block: 'nearest' });
                     const r = el.getBoundingClientRect();
@@ -425,6 +428,7 @@ test('Playwright: coach gallery upload respects empty, whitespace, and custom la
                         .filter(el => getComputedStyle(el).display !== 'none')
                         .map(el => { const r = el.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom }; }),
                     controlRects,
+                    formHeight,
                     portaledToBody: backdrop?.parentElement === document.body,
                     viewportWidth: window.innerWidth,
                     viewportHeight: window.innerHeight,
@@ -453,6 +457,7 @@ test('Playwright: coach gallery upload respects empty, whitespace, and custom la
                 };
             });
 
+            if (viewport.width === 678) assert.ok(layout.formHeight <= 1, 'folded landscape upload fits without scrolling');
             for (const chrome of layout.chrome) {
                 for (const r of [layout.dialogRect, ...layout.controlRects]) {
                     assert.ok(r.right <= chrome.left + 0.5 || r.left >= chrome.right - 0.5 ||
@@ -508,7 +513,7 @@ test('Playwright: coach gallery upload respects empty, whitespace, and custom la
 });
 
 async function checkCoachDuo(browser, base) {
-    const context = await browser.newContext({ viewport: { width: 760, height: 900 }, hasTouch: true });
+    const context = await browser.newContext({ viewport: { width: 669, height: 951 }, hasTouch: true });
     const page = await context.newPage();
     const button = name => page.getByRole('button', { name, exact: true }).first();
     const item = '100 gram havregryn med melk og friske blåbær';
@@ -545,14 +550,19 @@ async function checkCoachDuo(browser, base) {
         await page.keyboard.press('Escape');
         await button('Avbryt').click();
         await button('Tilbake til utøverlisten').click();
-        await page.setViewportSize({ width: 760, height: 900 });
+        await page.setViewportSize({ width: 669, height: 951 });
         const actions = page.getByRole('button', { name: /^Flere handlinger for/ });
         await actions.nth(12).waitFor();
-        const first = await actions.first().boundingBox();
-        assert.ok((await actions.nth(1).boundingBox()).x > first.x + 200);
+        // Read both positions in the same frame during the list entrance animation.
+        const [first, second] = await actions.evaluateAll(nodes => nodes.slice(0, 2).map(node => {
+            const { x, y } = node.getBoundingClientRect();
+            return { x, y };
+        }));
+        assert.ok(second.x > first.x + 200);
+        assert.ok(Math.abs(first.y - second.y) < 1, 'first pair of athlete cards aligns');
         await actions.last().click();
         const popup = await menu.boundingBox();
-        assert.ok(popup.y >= 0 && popup.y + popup.height <= 900);
+        assert.ok(popup.y >= 0 && popup.y + popup.height <= 951);
         await page.keyboard.press('Escape');
         await button('Søk etter utøver').click();
         const search = page.getByRole('searchbox');

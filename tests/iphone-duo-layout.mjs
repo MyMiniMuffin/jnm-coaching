@@ -205,8 +205,8 @@ async function shellState(page) {
 
 /**
  * True when DUO_RAIL_MEDIA_QUERY would match this CSS viewport.
- * Rail: width ≤ 699 OR aspect-ratio > 1/1.
- * Bottom nav (Duo only): width ≥ 700 AND aspect ≤ 1 (unfolded upright/square).
+ * Rail: width ≤ 639 OR aspect-ratio > 1/1.
+ * Bottom nav (Duo only): width ≥ 640 AND aspect ≤ 1 (unfolded upright/square).
  */
 function expectDuoRail(width, height) {
     return width < DUO_UNFOLDED_MIN_WIDTH_PX || width > height;
@@ -570,6 +570,10 @@ test('Playwright: Duo layout across viewports', { timeout: 300_000 }, async (t) 
         });
 
         for (const vp of [
+            { id: '466x678', width: 466, height: 678 },
+            { id: '678x466', width: 678, height: 466 },
+            { id: '669x951', width: 669, height: 951 },
+            { id: '951x669', width: 951, height: 669 },
             // Folded portrait → rail
             { id: '390x844', width: 390, height: 844 },
             // Folded landscape → rail (short height must still fit 48pt targets)
@@ -770,7 +774,7 @@ test('Playwright: Duo layout across viewports', { timeout: 300_000 }, async (t) 
                     if (wantRail) {
                         await page.evaluate(() => document.documentElement.style.setProperty('--app-rail-col', '84px'));
                     }
-                    if (vp.width >= 700) {
+                    if (vp.width >= 640) {
                         const hero = await page.locator('.hero-tint').boundingBox();
                         const week = await page.getByRole('button', { name: 'Fyll ut ukesrapport' }).boundingBox();
                         assert.ok(week.x >= hero.x + hero.width, 'weekly action beside progress');
@@ -790,7 +794,7 @@ test('Playwright: Duo layout across viewports', { timeout: 300_000 }, async (t) 
                     assert.equal(sizes.length, 34);
                     assert.ok(sizes.every(([w, h]) => w >= 44 && h >= 44), 'ratings and counters have 44px targets');
                     const rows = await scale.evaluate(el => new Set([...el.children].map(button => button.offsetTop)).size);
-                    assert.equal(rows, vp.width < 700 ? 2 : 1);
+                    assert.equal(rows, vp.width < 640 ? 2 : 1);
                     const score = scale.getByRole('button', { name: '8', exact: true });
                     await score.click();
                     assert.equal(await score.getAttribute('aria-pressed'), 'true');
@@ -1037,7 +1041,7 @@ test('Playwright: Duo layout across viewports', { timeout: 300_000 }, async (t) 
             const page = await context.newPage();
             try {
                 await openAthleteDuo(page, base);
-                for (const [width, height] of [[466, 678], [951, 669], [466, 678], [760, 900]]) {
+                for (const [width, height] of [[466, 678], [678, 466], [669, 951], [951, 669], [466, 678], [760, 900]]) {
                     const expected = expectDuoRail(width, height) ? 'rail' : 'narrow';
                     await page.setViewportSize({ width, height });
                     const state = await Promise.race([
@@ -1051,7 +1055,7 @@ test('Playwright: Duo layout across viewports', { timeout: 300_000 }, async (t) 
                         ).then(() => page.evaluate(() => ({
                             width: window.innerWidth,
                             shell: document.documentElement.getAttribute('data-shell'),
-                            railMq: window.matchMedia('(max-width: 699px), (aspect-ratio > 1/1)').matches,
+                            railMq: window.matchMedia('(max-width: 639px), (aspect-ratio > 1/1)').matches,
                         }))),
                         new Promise((resolve) => setTimeout(() => resolve(null), 3500)),
                     ]);

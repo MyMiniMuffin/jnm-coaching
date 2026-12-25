@@ -46,7 +46,8 @@ struct DuoRailMetrics {
     static let buttonSize: CGFloat = 48
     static let capsuleWidth: CGFloat = 58 // 3rem + 0.5rem + 2px
     static let minColumnWidth: CGFloat = capsuleWidth + 12 // + 0.75rem
-    static let unfoldedMinWidth: CGFloat = 700
+    // iOS 27.1 Duo simulator has a 466pt cover and a 669pt inner short edge.
+    static let unfoldedMinWidth: CGFloat = 640
     static let expandedItemWidth: CGFloat = 68
     static let expandedTargetItemHeight: CGFloat = 58
     static let expandedLensCornerRadius: CGFloat = 18
@@ -87,7 +88,7 @@ struct DuoRailMetrics {
 
     /// Folded landscape (`max-height: 500px` + landscape) — everything tightens.
     var isCompact: Bool { size.height <= 500 && size.width > size.height }
-    var isUnfolded: Bool { size.width >= Self.unfoldedMinWidth }
+    var usesWideRailSpacing: Bool { size.width >= 700 }
     var keyboardVisible: Bool { keyboardTop != nil }
 
     var columnWidth: CGFloat { max(safeArea.right, Self.minColumnWidth) }
@@ -98,7 +99,7 @@ struct DuoRailMetrics {
     /// `--app-rail-status-clearance`; the unfolded rule wins over compact (CSS order).
     var statusClearance: CGFloat {
         let raw = (safeArea.right - 20) * 100
-        if isUnfolded { return max(52, min(124, raw)) }
+        if usesWideRailSpacing { return max(52, min(124, raw)) }
         if isCompact { return max(4, min(40, raw)) }
         return max(52, min(172, raw))
     }

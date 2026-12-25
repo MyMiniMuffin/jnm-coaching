@@ -374,7 +374,7 @@ const CoachDashboard = React.memo(({ allUsers = [], isLoading, initialListState,
                         >
                             <MagnifyingGlass size={20} aria-hidden="true" />
                         </IconButton>
-                        <div className={`relative isolate inline-flex min-h-11 min-w-11 shrink-0 touch-manipulation items-center justify-center rounded-full text-ink-muted transition-colors focus-within:ring-2 focus-within:ring-accent active:bg-surface-200 [@media(hover:hover)_and_(pointer:fine)]:hover:bg-surface-100 [@media(hover:hover)_and_(pointer:fine)]:hover:text-ink ${sortBy !== 'unread' ? 'bg-surface-200 text-ink' : ''}`}>
+                        <div className={`coach-sort relative isolate inline-flex min-h-11 min-w-11 shrink-0 touch-manipulation items-center justify-center rounded-full text-ink-muted transition-colors focus-within:ring-2 focus-within:ring-accent active:bg-surface-200 [@media(hover:hover)_and_(pointer:fine)]:hover:bg-surface-100 [@media(hover:hover)_and_(pointer:fine)]:hover:text-ink ${sortBy !== 'unread' ? 'bg-surface-200 text-ink' : ''}`}>
                             <ArrowsDownUp size={20} aria-hidden="true" className="pointer-events-none" />
                             {/* Native select overlay (iOS picker): fills the whole 44×44 target, sits above the icon,
                                 16px+ so iOS does not zoom, opacity 0.01 not 0 (iOS can drop taps on fully transparent controls). */}

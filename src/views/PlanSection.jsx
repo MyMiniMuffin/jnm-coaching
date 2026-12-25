@@ -466,7 +466,7 @@ const PlanSection = React.memo(({ type, content, onSave, isReadOnly, isArchived 
     return (
         <div className={`space-y-5 stagger-children ${isEditing && !isReadOnly ? 'pb-52 duo:pb-24' : 'pb-32 duo:pb-8'}`}>
             <Card>
-                <div className="flex flex-wrap justify-between items-center gap-3 rounded-t-xl p-4 sm:p-5 border-b border-surface-100 bg-white">
+                <div className="plan-heading flex flex-wrap justify-between items-center gap-3 rounded-t-xl p-4 sm:p-5 border-b border-surface-100 bg-white">
                     <div className="flex min-w-0 flex-1 items-center gap-3">
                         <div className="hidden sm:flex w-10 h-10 shrink-0 rounded-lg bg-surface-100 items-center justify-center text-ink-muted">
                             <Icon size={20} />
@@ -596,7 +596,7 @@ const PlanSection = React.memo(({ type, content, onSave, isReadOnly, isArchived 
                         <div className="plan-editor space-y-8">
                             {displayPlan.sections.map((section, sectionIndex) => (
                                 <div key={section.key} data-section={sectionIndex}>
-                                    <div className="mb-4">
+                                    <div className="section-heading mb-4">
                                         <div className="mb-2 flex items-center justify-between gap-3">
                                             <span className="section-label tabular-nums">{type === 'diet' ? 'Måltid' : 'Seksjon'} {String(sectionIndex + 1).padStart(2, '0')}</span>
                                             <RowMenu
